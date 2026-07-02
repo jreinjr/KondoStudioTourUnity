@@ -15,6 +15,7 @@ MonoBehaviour:
   hotspotColor: {r: 1, g: 1, b: 1, a: 0.39607844}
   hotspotIdleAlpha: 0
   hotspotHoverMaxAlpha: 0.77
+  investigationPreviewAlpha: 0.55
   hotspotRadius: 2500
   dwellSeconds: 0.05
   dwellDecayMultiplier: 2
@@ -45,7 +46,7 @@ MonoBehaviour:
     m_PostInfinity: 2
     m_RotationOrder: 4
   navigationGuard: 2
-  navigationDebounceSeconds: 2.5
+  navigationDebounceSeconds: 1
   indicatorColor: {r: 1, g: 1, b: 1, a: 1}
   indicatorFadeSeconds: 0.15
   slideFadeOutSeconds: 0.5

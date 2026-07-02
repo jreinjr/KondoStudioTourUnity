@@ -132,7 +132,7 @@ namespace Kondo.Slideshow
         float DwellSeconds => overrideDwell || style == null ? dwellSecondsOverride : style.dwellSeconds;
 
         /// <summary>Resting CanvasGroup alpha: the style's idle alpha, or 0 for an invisible placeholder.</summary>
-        float IdleAlpha => isPlaceholder ? 0f : (style != null ? style.hotspotIdleAlpha : 0.25f);
+        public float IdleAlpha => isPlaceholder ? 0f : (style != null ? style.hotspotIdleAlpha : 0.25f);
 
         /// <summary>The hover point in world space (overlay canvas world == screen pixels at scale 1).</summary>
         public Vector3 PointWorld
@@ -162,9 +162,12 @@ namespace Kondo.Slideshow
         /// hover (hovered but not dwellEnabled) highlights without dwelling. When
         /// <paramref name="requireRelease"/> (the RequireReentry guard), dwell is also held off
         /// until the cursor has been seen off this hotspot at least once since the last reset.
-        /// Returns true exactly once, on the frame dwell completes.
+        /// <paramref name="dwellSecondsOverride"/> &gt; 0 replaces the style/per-hotspot dwell
+        /// duration (the floor-button settle delay). Returns true exactly once, on the frame
+        /// dwell completes.
         /// </summary>
-        public bool UpdateHover(bool hovered, bool dwellEnabled, bool requireRelease, float dt)
+        public bool UpdateHover(bool hovered, bool dwellEnabled, bool requireRelease, float dt,
+                                float dwellSecondsOverride = -1f)
         {
             if (isPlaceholder)
             {
@@ -183,7 +186,7 @@ namespace Kondo.Slideshow
             IsHovered = hovered;
             bool canDwell = hovered && dwellEnabled && (!requireRelease || sawReleaseSinceReset);
             float before = dwell01;
-            float rate = dt / DwellSeconds;
+            float rate = dt / (dwellSecondsOverride > 0f ? dwellSecondsOverride : DwellSeconds);
             float decay = style != null ? style.dwellDecayMultiplier : 2f;
             dwell01 = canDwell
                 ? Mathf.Min(1f, dwell01 + rate)
@@ -193,14 +196,22 @@ namespace Kondo.Slideshow
             float blend = style != null ? style.dwellAlphaCurve.Evaluate(dwell01) : dwell01;
             highlight01 = (hovered && !dwellEnabled) ? 1f : blend;
 
-            float idle = style != null ? style.hotspotIdleAlpha : 0.25f;
             float max = style != null ? style.hotspotHoverMaxAlpha : 0.85f;
+            float preview = style != null ? style.investigationPreviewAlpha : 0.55f;
             // Navigation hotspots don't brighten their in-image graphic on hover — the only hover
-            // feedback is the cursor's beckon fill (driven by proximity). They hold their idle alpha.
-            // Investigation hotspots still fade up with the highlight.
-            float graphicHighlight = isInvestigation ? highlight01 : 0f;
+            // feedback is the row label / cursor. They hold their idle alpha. Investigation
+            // graphics are invisible at rest (IdleAlpha) and light up with proximity: the preview
+            // alpha while highlighted without dwelling (approach alignment / stepped on but
+            // disarmed), then brighter — preview toward the hover max — as the settle/dwell fills.
+            float alpha;
+            if (!isInvestigation)
+                alpha = IdleAlpha;
+            else if (hovered && !dwellEnabled)
+                alpha = preview;
+            else
+                alpha = Mathf.Lerp(hovered ? preview : IdleAlpha, max, blend);
             if (group != null)
-                group.alpha = Mathf.Lerp(idle, max, graphicHighlight);
+                group.alpha = alpha;
             if (indicator != null && DriveIndicator)
                 indicator.SetProgress(dwell01);
 
@@ -241,7 +252,7 @@ namespace Kondo.Slideshow
                 image.raycastTarget = false;
             }
             if (group != null)
-                group.alpha = style.hotspotIdleAlpha;
+                group.alpha = IdleAlpha;
         }
 
         /// <summary>Keep the radial indicator sitting on the hover point.</summary>

@@ -48,6 +48,25 @@ namespace Kondo.Slideshow
                 {
                     text.AppendLine($"activeUser: {(pm.ActiveUserId >= 0 ? pm.ActiveUserId.ToString() : "none")}  z=-  zone=None");
                 }
+
+                if (active != null && active.HasBody)
+                    text.AppendLine($"body: x={active.BodyPosition.x:F2}m z={active.BodyPosition.z:F2}m");
+            }
+
+            FloorButtonTracker fb = controller.floorButtons;
+            if (controller.interactionModel == InteractionModel.FloorButtons && fb != null)
+            {
+                Slide fbSlide = controller.CurrentSlide;
+                text.AppendLine($"floorButtons: lineZ={fb.LineZ:F2}m preview={fb.PreviewIndex} hasBody={fb.HasBody}");
+                for (int i = 0; i < fb.Count; i++)
+                {
+                    string target = fbSlide != null && fbSlide.Hotspots != null && i < fbSlide.Hotspots.Count
+                        ? (fbSlide.Hotspots[i].IsInteractable ? fbSlide.Hotspots[i].name : "(placeholder)")
+                        : "-";
+                    float dwell = fbSlide != null && fbSlide.Hotspots != null && i < fbSlide.Hotspots.Count
+                        ? fbSlide.Hotspots[i].Dwell01 : 0f;
+                    text.AppendLine($"btn[{i}] x={fb.PadCenterX(i):F2}m {(fb.IsOccupied(i) ? "OCC" : "off")} {(fb.IsArmed(i) ? "armed" : "disarmed")} → {target} dwell={dwell:F2}");
+                }
             }
 
             var points = pointers != null ? pointers.ScreenPoints : null;

@@ -315,6 +315,7 @@ namespace Kondo.EditorTools
             var calibrator = go.AddComponent<SensorPoseCalibrator>();
             var screen = go.AddComponent<ProjectionScreen>();
             var manager = go.AddComponent<UserPointerManager>();
+            var floorButtons = go.AddComponent<FloorButtonTracker>();
             var debug = go.AddComponent<DebugVisualizer>();
             var recorder = go.AddComponent<AimCsvRecorder>();
             var nuitrackRecorder = go.AddComponent<Kondo.Recording.NuitrackRecorder>();
@@ -329,6 +330,9 @@ namespace Kondo.EditorTools
             manager.animatedCursorPrefab = animatedCursorPrefab;
             manager.cursorMode = PointerCursorMode.Classic; // classic by default; switch to Animated to use the Animator-driven cursor
             manager.activeUserMode = ActiveUserMode.SingleUser;
+
+            // Floor-button pads keep their serialized defaults (tuned on-site, like the manager's Z lines).
+            floorButtons.pointerManager = manager;
 
             debug.calibrator = calibrator;
             debug.screen = screen;
@@ -369,6 +373,39 @@ namespace Kondo.EditorTools
             BuildSkeletonOverlay((RectTransform)debugCanvasGo.transform, calibrator, screen, manager);
             EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
             Debug.Log("[KondoSceneBuilder] Skeleton debug overlay added to [Kondo] DebugCanvas — press F2 at runtime to toggle it.");
+        }
+
+        /// <summary>
+        /// Add/replace the FloorButtonTracker on the pointing system of the open scene, wire it
+        /// to the slideshow controller, and switch the controller to the FloorButtons interaction
+        /// model — without a full scene rebuild (which would reset on-site tuned pointing values,
+        /// same rationale as Add Skeleton Debug Overlay). Idempotent; keeps an existing tracker's
+        /// tuned pad config if one is already present.
+        /// </summary>
+        [MenuItem("Kondo/Enable Floor Buttons")]
+        public static void EnableFloorButtons()
+        {
+            var manager = Object.FindFirstObjectByType<UserPointerManager>();
+            var controller = Object.FindFirstObjectByType<Kondo.Slideshow.SlideshowController>();
+            if (manager == null || controller == null)
+            {
+                Debug.LogError("[KondoSceneBuilder] Could not find the pointing system / slideshow controller in the open scene. " +
+                               "Open the studio tour scene first (or run 'Build Studio Tour Scene' for a fresh one).");
+                return;
+            }
+
+            var tracker = Object.FindFirstObjectByType<FloorButtonTracker>();
+            if (tracker == null)
+                tracker = manager.gameObject.AddComponent<FloorButtonTracker>();
+            tracker.pointerManager = manager;
+
+            controller.floorButtons = tracker;
+            controller.interactionModel = Kondo.Slideshow.InteractionModel.FloorButtons;
+
+            EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
+            Debug.Log("[KondoSceneBuilder] FloorButtonTracker wired and the slideshow switched to the FloorButtons model. " +
+                      "Tune the pad layout on the tracker (pads follow the Select Z line and the horizontal-pointing X calibration by default). " +
+                      "Dev keys 1-5 simulate standing on a pad when no body is tracked.");
         }
 
         static void BuildSkeletonOverlay(RectTransform debugCanvas, SensorPoseCalibrator calibrator, ProjectionScreen screen, UserPointerManager manager)

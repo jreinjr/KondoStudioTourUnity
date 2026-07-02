@@ -49,6 +49,14 @@ namespace Kondo.Pointing
             pointingMode == PointingMode.SpineHorizontal || pointingMode == PointingMode.JointBoundsCenter
             || pointingMode == PointingMode.MouseOverrideWithDistance;
 
+        /// <summary>
+        /// True for the development mouse-override modes, where the synthetic mouse cursor IS the
+        /// pointer and must stay visible even when the slideshow hides skeleton cursors (the
+        /// floor-button interaction model).
+        /// </summary>
+        public bool IsMouseDriven =>
+            pointingMode == PointingMode.MouseOverride || pointingMode == PointingMode.MouseOverrideWithDistance;
+
         [Tooltip("Interaction box for the BoxCursor pointing mode (also visualized by the skeleton debug overlay).")]
         public BoxCursorConfig boxCursor = new BoxCursorConfig();
 
@@ -83,7 +91,7 @@ namespace Kondo.Pointing
         [Tooltip("Depth zones: a user must be at room-space Z <= this (closer to the wall; wall is at negative Z) for the Hover zone. Used by the slideshow hover/select gating and the CentralClosestZone selector.")]
         public float maxHoverZ = 2.5f;
 
-        [Tooltip("Depth zones: a user must be at room-space Z <= this (closer than MaxHoverZ) for the Select zone.")]
+        [Tooltip("Depth zones: a user must be at room-space Z <= this (closer than MaxHoverZ) for the Select zone. Also centers the floor-button row when the FloorButtonTracker follows the Select line.")]
         public float maxSelectZ = 1.5f;
 
         [Tooltip("Depth zones: back-out line. While an overlay is open or an auto-advancing slide is holding, the active user stepping back past this Z (farther from the wall) backs out of it. Leave the override off to sit halfway between the Select and Hover lines; enable it to set an explicit distance.")]

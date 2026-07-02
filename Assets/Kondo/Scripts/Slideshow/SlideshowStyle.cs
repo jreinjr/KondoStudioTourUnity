@@ -28,6 +28,8 @@ namespace Kondo.Slideshow
         public Color hotspotColor = Color.white;
         [Range(0f, 1f)] public float hotspotIdleAlpha = 0.25f;
         [Range(0f, 1f)] public float hotspotHoverMaxAlpha = 0.85f;
+        [Tooltip("In-image INVESTIGATION graphic alpha while proximity-highlighted (approach-zone alignment, or standing on its floor button before the settle fires) — between the idle and hover-max alphas. The graphic is invisible at rest (hotspotIdleAlpha); the always-visible resting look lives on the bottom-row label prefab instead.")]
+        [Range(0f, 1f)] public float investigationPreviewAlpha = 0.55f;
         [Tooltip("Hover radius around the hotspot point, in canvas units (2880x2160 reference space).")]
         [Min(1f)] public float hotspotRadius = 225f;
         [Tooltip("Seconds the cursor must dwell on a hotspot to trigger its transition.")]

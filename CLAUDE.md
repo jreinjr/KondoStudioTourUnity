@@ -57,6 +57,15 @@ they double as repair tools.
   structure. Run this if a slide warns about a missing `zoomRoot`.
 - **`Kondo/Setup UI Prefab Environment`** — points the prefab stage at a design-resolution
   canvas so UI prefabs render correctly when opened.
+- **`Kondo/Enable Floor Buttons`** — adds/wires the `FloorButtonTracker` on the pointing
+  system and switches the `SlideshowController` to the FloorButtons interaction model,
+  without a full rebuild (which would reset on-site tuned values). Dev keys 1-5 simulate
+  standing on a pad when no body is tracked.
+- **`Kondo/Add Nuitrack Recording Components`** — adds/replaces the `NuitrackRecorder` +
+  `NuitrackRecordingPlayer` on the pointing system of the open scene without a full rebuild
+  (which would reset on-site tuned values). Like `Kondo/Add Skeleton Debug Overlay`.
+- **`Kondo/Write Synthetic Nuitrack Recording`** — generates a sensor-free test `.knrec`
+  (one synthetic user strolling and arm-pointing) for exercising recording playback.
 
 **Building the player:** standard Unity build (File ▸ Build, the single enabled scene is
 `Assets/Scenes/KondoStudioTour.unity`) or batch mode, e.g.
@@ -102,6 +111,17 @@ sample filters with honest elapsed time. Preserve this when touching any filteri
 `Kondo.Core.OneEuroFilter` (Casiez et al. 2012) is the shared smoothing primitive
 (scalar/Vector2/Vector3); the Vector variants derive one adaptive cutoff from full-vector
 speed so a filtered direction doesn't bend.
+
+**Session record/replay** (`Assets/Kondo/Scripts/Recording`, `Kondo.Recording`):
+`NuitrackRecorder` (F3 toggle) captures skeletons + IDs, the floor plane, and the frozen
+calibration pose into `persistentDataPath/NuitrackRecordings/*.knrec` at sensor cadence
+(records are written only when the data actually changed — the same bit-identical idiom).
+`NuitrackRecordingPlayer` replays a file by reconstructing real `UserData`/`nuitrack.Skeleton`
+objects (possible because there are no asmdefs, so the SDK's `internal AddData` is reachable)
+and applying the recorded pose verbatim (`PoseSource.Recording` suspends live calibration).
+Select playback via `UserPointerManager.inputSource = NuitrackRecording` — it is orthogonal
+to `pointingMode`, so a recording drives any solver. Between recorded frames the player holds
+bit-identical values, preserving the dedup pattern above.
 
 ## Architecture — the slideshow
 

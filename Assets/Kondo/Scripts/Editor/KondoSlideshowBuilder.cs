@@ -289,6 +289,11 @@ namespace Kondo.EditorTools
             controller.blackout = blackoutGroup;
             controller.pointers = provider;
             controller.video = transitionVideo;
+            // Interaction model stays at its DepthZones default so a rebuild never silently flips
+            // the exhibit; switching to FloorButtons is a deliberate inspector step.
+            controller.floorButtons = Object.FindFirstObjectByType<FloorButtonTracker>();
+            if (controller.floorButtons == null)
+                Debug.LogWarning("[KondoSlideshowBuilder] No FloorButtonTracker in the scene — the FloorButtons interaction model would be inert. Run 'Kondo/Build Studio Tour Scene' for the full rig.");
             var hud = rig.AddComponent<SlideshowDebugHud>();
             hud.controller = controller;
             hud.pointers = provider;

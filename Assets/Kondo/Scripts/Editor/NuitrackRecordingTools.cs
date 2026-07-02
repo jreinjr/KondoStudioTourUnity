@@ -1,6 +1,9 @@
 using System.IO;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
+using Kondo.Core;
+using Kondo.Pointing;
 using Kondo.Recording;
 
 namespace Kondo.EditorTools
@@ -17,6 +20,43 @@ namespace Kondo.EditorTools
         const float FrameRate = 30f;
         const float MountHeight = 3.05f;   // the calibrator's manual-pose defaults
         const float TiltDown = 30f;
+
+        /// <summary>
+        /// Add/replace the NuitrackRecorder + NuitrackRecordingPlayer on the pointing system
+        /// of the open scene without a full scene rebuild (which would reset on-site tuned
+        /// pointing values — same rationale as Kondo/Add Skeleton Debug Overlay). Idempotent.
+        /// </summary>
+        [MenuItem("Kondo/Add Nuitrack Recording Components")]
+        public static void AddRecordingComponents()
+        {
+            var manager = Object.FindFirstObjectByType<UserPointerManager>();
+            var calibrator = Object.FindFirstObjectByType<SensorPoseCalibrator>();
+            if (manager == null || calibrator == null)
+            {
+                Debug.LogError("[NuitrackRecordingTools] Could not find the pointing system in the open scene. " +
+                               "Open the studio tour scene first (or run 'Build Studio Tour Scene' for a fresh one).");
+                return;
+            }
+
+            GameObject go = manager.gameObject;
+            foreach (var existing in go.GetComponents<NuitrackRecorder>())
+                Object.DestroyImmediate(existing);
+            foreach (var existing in go.GetComponents<NuitrackRecordingPlayer>())
+                Object.DestroyImmediate(existing);
+
+            var recorder = go.AddComponent<NuitrackRecorder>();
+            recorder.calibrator = calibrator;
+            recorder.pointerManager = manager;
+
+            var player = go.AddComponent<NuitrackRecordingPlayer>();
+            player.calibrator = calibrator;
+            player.playOnStart = false; // scene default is the live kiosk; enable per test session
+            manager.recordingPlayer = player;
+
+            EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
+            Debug.Log("[NuitrackRecordingTools] NuitrackRecorder (F3 record toggle) and NuitrackRecordingPlayer added to " + go.name +
+                      ". Set UserPointerManager Input Source = NuitrackRecording to drive the show from a recording.");
+        }
 
         /// <summary>
         /// Write a synthetic .knrec: the t=0 calibration pose + floor, then ~30 s of one

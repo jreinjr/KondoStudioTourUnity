@@ -33,6 +33,19 @@ namespace Kondo.Slideshow
     }
 
     /// <summary>
+    /// How the tracked body drives hotspot interaction. DepthZones = the original three
+    /// threshold lines (approach highlights the aimed hotspot, crossing the Select line
+    /// dwell-fires it). FloorButtons = five bounded floor pads mapped 1:1 by index to the
+    /// slide's hotspots; stepping onto a pad (after having been off it) and settling fires
+    /// its hotspot. Both keep the back-out line as cancel/back.
+    /// </summary>
+    public enum InteractionModel
+    {
+        DepthZones,
+        FloorButtons,
+    }
+
+    /// <summary>
     /// Drives the show: hover/dwell and auto-advance while Idle, then one of two
     /// transition paths — seamless video (fade out over the pre-paused first frame,
     /// play, fade the next slide in over the held last frame) or fade-through-black.
@@ -50,6 +63,12 @@ namespace Kondo.Slideshow
         public CanvasGroup blackout;
         public SlideshowPointerProvider pointers;
         public TransitionVideoPlayer video;
+
+        [Header("Interaction Model")]
+        [Tooltip("DepthZones: the original hover/select threshold lines. FloorButtons: five bounded floor pads mapped by index to the slide's hotspots (requires the Floor Buttons tracker below). Switchable live in Play mode.")]
+        public InteractionModel interactionModel = InteractionModel.DepthZones;
+        [Tooltip("Floor-pad occupancy tracker (required for the FloorButtons model).")]
+        public FloorButtonTracker floorButtons;
 
         [Header("Hotspot Selection")]
         [Tooltip("How hotspots are selected. Switchable live in Play mode.")]
@@ -163,8 +182,19 @@ namespace Kondo.Slideshow
             if (pm != null && pm.ActiveUserId >= 0)
                 pm.States.TryGetValue(pm.ActiveUserId, out activeBody);
             bool hasBody = activeBody != null && activeBody.HasBody;
+            // Floor-button model: pad occupancy replaces the depth-zone hit-testing for the
+            // skeleton (the mouse keeps its hover/dwell path as a dev fallback). The tracker's
+            // digit-key simulation counts as a body so the model can be exercised sensor-free.
+            bool floorMode = interactionModel == InteractionModel.FloorButtons && floorButtons != null
+                             && (hasBody || floorButtons.HasBody);
             InteractionZone zone;
-            if (hasBody)
+            if (floorMode)
+            {
+                zone = floorButtons.AnyOccupied ? InteractionZone.Select
+                     : floorButtons.InApproachZone ? InteractionZone.Hover
+                     : InteractionZone.None;
+            }
+            else if (hasBody)
             {
                 float z = activeBody.BodyPosition.z; // wall at negative Z, so smaller = closer
                 zone = z <= pm.maxSelectZ ? InteractionZone.Select
@@ -181,10 +211,12 @@ namespace Kondo.Slideshow
             // Navigation guard: stop a cursor parked over the same spot from re-triggering the
             // freshly loaded slide. TimedDebounce holds dwell off for a window after the slide
             // became interactive; RequireReentry (handled per-hotspot in UpdateHover) holds dwell
-            // off until the cursor has left the hotspot's zone once.
+            // off until the cursor has left the hotspot's zone once. In floor mode the guard also
+            // gates pad settling (belt-and-braces on top of the step-off arming).
             bool requireRelease = style.navigationGuard == NavigationGuardMode.RequireReentry;
-            if (style.navigationGuard == NavigationGuardMode.TimedDebounce &&
-                Time.time - idleEnteredTime < style.navigationDebounceSeconds)
+            bool debounceClosed = style.navigationGuard == NavigationGuardMode.TimedDebounce &&
+                                  Time.time - idleEnteredTime < style.navigationDebounceSeconds;
+            if (debounceClosed)
                 dwellEnabled = false;
 
             var screenPoints = pointers != null ? pointers.ScreenPoints : null;
@@ -209,6 +241,10 @@ namespace Kondo.Slideshow
             {
                 for (int i = 0; i < screenPoints.Count; i++)
                 {
+                    // Floor mode: the skeleton drives interaction through pad occupancy, not the
+                    // on-screen cursor position — skip its point; the mouse still hit-tests.
+                    if (floorMode && pointers != null && i == pointers.SkeletonPointIndex)
+                        continue;
                     SlideHotspot nearest = null;
                     float nearestDist = float.MaxValue;
                     foreach (SlideHotspot hotspot in currentSlide.Hotspots)
@@ -243,20 +279,67 @@ namespace Kondo.Slideshow
                 }
             }
 
-            // What the active interaction is aiming at (the tracked user, else the dev mouse).
-            SlideHotspot pointed = hasBody ? skeletonHovered : mouseHovered;
+            // What the active interaction is aiming at: in floor mode the occupied pad's hotspot
+            // (else the preview pad's), otherwise the tracked user's aim, else the dev mouse.
+            IReadOnlyList<SlideHotspot> hotspots = currentSlide.Hotspots;
+            SlideHotspot pointed;
+            if (floorMode)
+            {
+                pointed = null;
+                for (int i = 0; i < hotspots.Count && i < floorButtons.Count; i++)
+                {
+                    if (hotspots[i].IsInteractable && floorButtons.IsOccupied(i))
+                    {
+                        pointed = hotspots[i];
+                        break;
+                    }
+                }
+                int preview = floorButtons.PreviewIndex;
+                if (pointed == null && preview >= 0 && preview < hotspots.Count && hotspots[preview].IsInteractable)
+                    pointed = hotspots[preview];
+                if (pointed == null)
+                    pointed = mouseHovered;
+            }
+            else
+            {
+                pointed = hasBody ? skeletonHovered : mouseHovered;
+            }
 
             // Only pull the cursor toward a hotspot when hovering actually counts (Hover/Select).
-            ApplyHotspotMagnetism(highlightEnabled ? skeletonHovered : null, skeletonHoverDist);
+            // Floor mode drives no cursor, so neither magnetism nor the hotspot kind apply.
+            ApplyHotspotMagnetism(!floorMode && highlightEnabled ? skeletonHovered : null, skeletonHoverDist);
             // Tell the active cursor which kind of hotspot it is over (drives the animated cursor).
-            ApplyCursorHotspotKind(highlightEnabled ? pointed : null);
+            ApplyCursorHotspotKind(!floorMode && highlightEnabled ? pointed : null);
 
-            foreach (SlideHotspot hotspot in currentSlide.Hotspots)
+            for (int i = 0; i < hotspots.Count; i++)
             {
+                SlideHotspot hotspot = hotspots[i];
                 if (!hotspot.IsInteractable)
                     continue; // blank row spacers neither highlight nor dwell
-                bool h = highlightEnabled && hovered.Contains(hotspot);
-                if (hotspot.UpdateHover(h, dwellEnabled, requireRelease, dt) && firedHotspot == null)
+                bool h;
+                bool de;
+                float settleOverride = -1f;
+                if (floorMode)
+                {
+                    // Pad i drives hotspot i. Occupied = hovered; occupied AND armed (the user
+                    // was seen off the pad since the slide loaded / last fire) = settling toward
+                    // fire, at the tracker's settle duration. Preview keeps the approach
+                    // highlight; the mouse keeps its normal hover/dwell as a dev fallback.
+                    bool occupiedPad = i < floorButtons.Count && floorButtons.IsOccupied(i);
+                    bool previewPad = floorButtons.PreviewIndex == i;
+                    bool mouseHover = hovered.Contains(hotspot); // skeleton point skipped above
+                    h = occupiedPad || previewPad || (highlightEnabled && mouseHover);
+                    de = (occupiedPad && floorButtons.IsArmed(i) && !debounceClosed)
+                         || (mouseHover && dwellEnabled);
+                    if (occupiedPad)
+                        settleOverride = floorButtons.config.settleSeconds;
+                }
+                else
+                {
+                    h = highlightEnabled && hovered.Contains(hotspot);
+                    de = dwellEnabled;
+                }
+                if (hotspot.UpdateHover(h, de, requireRelease, dt, settleOverride) && firedHotspot == null)
                     firedHotspot = hotspot;
 
                 if (hotspot.Dwell01 > bestDwell)
@@ -267,10 +350,15 @@ namespace Kondo.Slideshow
             }
 
             // Active user's normalized depth (hover 0 → select 1), driving the row-label background fill.
-            // In the dev/no-body case, approximate it from the simulated zone so it can be exercised.
-            float proximity01 = hasBody
-                ? pm.DepthProximity01(activeBody)
-                : (devZone == InteractionZone.Select ? 1f : devZone == InteractionZone.Hover ? 0.5f : 0f);
+            // Floor mode: full fill while standing on a pad, else the approach depth. In the
+            // dev/no-body case, approximate it from the simulated zone so it can be exercised.
+            float proximity01;
+            if (floorMode)
+                proximity01 = floorButtons.AnyOccupied ? 1f : hasBody ? pm.DepthProximity01(activeBody) : 0f;
+            else
+                proximity01 = hasBody
+                    ? pm.DepthProximity01(activeBody)
+                    : (devZone == InteractionZone.Select ? 1f : devZone == InteractionZone.Hover ? 0.5f : 0f);
             activeSelector.Tick(currentSlide.Hotspots, proximity01, dt);
             UpdateHelperText(zone, pointed);
 
@@ -328,7 +416,12 @@ namespace Kondo.Slideshow
         {
             UserPointerManager pm = pointers != null ? pointers.pointerManager : null;
             if (pm != null)
-                pm.SuppressCursors = ShouldSuppressCursor();
+                pm.SuppressCursors =
+                    // Floor buttons: the row labels + hotspot graphics are the feedback; the
+                    // skeleton cursor stays hidden (the synthetic mouse-override cursor is the
+                    // pointer in the mouse dev modes, so it stays).
+                    (interactionModel == InteractionModel.FloorButtons && !pm.IsMouseDriven)
+                    || ShouldSuppressCursor();
         }
 
         bool ShouldSuppressCursor()
@@ -443,6 +536,15 @@ namespace Kondo.Slideshow
         {
             Debug.Log($"[SlideshowController] Overlay fired: '{hotspot.name}' on '{currentSlide.name}' t={Time.time:F2}");
             float openTime = Time.time; // back-out is suppressed until backoutMinSeconds after this
+            // FloorButtons back-out is measured from the pad that fired this overlay (hotspot
+            // index = pad index): stepping outside its radius in any direction ends the hold.
+            int padIndex = -1;
+            for (int i = 0; i < currentSlide.Hotspots.Count; i++)
+                if (currentSlide.Hotspots[i] == hotspot)
+                {
+                    padIndex = i;
+                    break;
+                }
             state = SlideshowState.OverlayShowing;
             Kondo.UI.BeckonGraphic.SetPointingDown(true); // flip the cursor's beckon to point down for the duration of the overlay
             activeSelector?.SetVisible(false);
@@ -478,13 +580,15 @@ namespace Kondo.Slideshow
             if (slowestIn > 0f)
                 yield return new WaitForSeconds(slowestIn);
 
-            // Hold the overlay open, but end early if the visitor steps back past the back-out line
-            // (e.g. walks away) so the next person isn't stuck waiting out the full duration. The
-            // early exit is suppressed for the first backoutMinSeconds so a brief step-back right
-            // after opening can't immediately cancel it. The reverse below still plays in full.
+            // Hold the overlay open, but end early if the visitor backs out — FloorButtons: steps
+            // outside the firing pad's back-out radius in any direction; DepthZones: steps back
+            // past the back-out line — so the next person isn't stuck waiting out the full
+            // duration. The early exit is suppressed for the first backoutMinSeconds so a brief
+            // wobble right after opening can't immediately cancel it. The reverse below still
+            // plays in full.
             for (float held = 0f; held < hotspot.OverlayDuration; held += Time.deltaTime)
             {
-                if (Time.time - openTime >= style.backoutMinSeconds && !ActiveUserWithinBackoutZone())
+                if (Time.time - openTime >= style.backoutMinSeconds && !ActiveUserWithinBackoutZone(padIndex))
                 {
                     Debug.Log($"[SlideshowController] Overlay '{hotspot.name}' ended early: active user backed out t={Time.time:F2}");
                     break;
@@ -504,21 +608,31 @@ namespace Kondo.Slideshow
             yield return new WaitForSeconds(Mathf.Max(slowestOut, style.overlayZoomSeconds));
 
             foreach (SlideHotspot h in slide.Hotspots)
-                Fading.Fade(this, h.group, style.hotspotIdleAlpha, style.overlayHotspotsFadeSeconds);
+                Fading.Fade(this, h.group, h.IdleAlpha, style.overlayHotspotsFadeSeconds);
             yield return new WaitForSeconds(style.overlayHotspotsFadeSeconds);
 
             EnterIdle();
         }
 
         /// <summary>
-        /// True while the active tracked user is at or within the back-out line — the depth past
-        /// which an open overlay or an auto-advancing slide backs out. Returns true when there is no
-        /// tracked body driving the cursor (dev mouse / no sensor), since a mouse can't "step back"
-        /// and overlays shouldn't self-cancel without a depth source. (Wall at negative Z, so a
-        /// smaller z is closer than MaxBackoutZ.)
+        /// True while the active user still counts as engaged for back-out purposes. FloorButtons
+        /// model: within the back-out radius of pad <paramref name="padIndex"/> (any pad when -1) —
+        /// stepping outside it in ANY direction backs out. DepthZones model (or no position signal):
+        /// at or within the back-out depth line. Returns true when there is no tracked body driving
+        /// the interaction (dev mouse / no sensor), since a mouse can't "step off" and overlays
+        /// shouldn't self-cancel without a position source. (Wall at negative Z, so a smaller z is
+        /// closer than MaxBackoutZ.)
         /// </summary>
-        bool ActiveUserWithinBackoutZone()
+        bool ActiveUserWithinBackoutZone(int padIndex = -1)
         {
+            if (interactionModel == InteractionModel.FloorButtons && floorButtons != null)
+            {
+                bool? within = floorButtons.WithinBackoutRadius(padIndex);
+                if (within.HasValue)
+                    return within.Value;
+                // No position signal (mouse-only) — fall through to the depth-line rule, which
+                // treats a missing body as engaged.
+            }
             UserPointerManager pm = pointers != null ? pointers.pointerManager : null;
             if (pm == null || pm.ActiveUserId < 0)
                 return true;
@@ -536,17 +650,27 @@ namespace Kondo.Slideshow
         /// </summary>
         bool AutoAdvanceBackedOut()
         {
-            UserPointerManager pm = pointers != null ? pointers.pointerManager : null;
-            if (pm == null || pm.ActiveUserId < 0)
-                return false;
-            if (!pm.States.TryGetValue(pm.ActiveUserId, out var st) || !st.HasBody)
-                return false;
-            if (st.BodyPosition.z <= pm.MaxBackoutZ)
+            bool within;
+            if (interactionModel == InteractionModel.FloorButtons && floorButtons != null &&
+                floorButtons.WithinBackoutRadius(-1) is bool radial)
             {
-                autoBackoutEngaged = true; // the user has come within the back-out line
+                within = radial; // near any pad = engaged; leaving all radii (any direction) = back out
+            }
+            else
+            {
+                UserPointerManager pm = pointers != null ? pointers.pointerManager : null;
+                if (pm == null || pm.ActiveUserId < 0)
+                    return false;
+                if (!pm.States.TryGetValue(pm.ActiveUserId, out var st) || !st.HasBody)
+                    return false;
+                within = st.BodyPosition.z <= pm.MaxBackoutZ;
+            }
+            if (within)
+            {
+                autoBackoutEngaged = true; // the user has come within the back-out zone
                 return false;
             }
-            return autoBackoutEngaged; // farther than the line, and they were engaged: back out
+            return autoBackoutEngaged; // outside it, and they were engaged: back out
         }
 
         void BeginTransition(SlideTransitionTarget target)
@@ -751,6 +875,16 @@ namespace Kondo.Slideshow
         {
             pendingTarget = null;
             state = SlideshowState.Idle;
+            if (interactionModel == InteractionModel.FloorButtons && floorButtons != null)
+            {
+                // A pad only fires again after the user has been seen OFF it: whoever is still
+                // standing on the pad that fired must step off before anything re-triggers.
+                floorButtons.RearmAll();
+                int hotspotCount = currentSlide.Hotspots != null ? currentSlide.Hotspots.Count : 0;
+                if (hotspotCount > 0 && hotspotCount != floorButtons.Count)
+                    Debug.LogWarning($"[SlideshowController] Slide '{currentSlide.name}' has {hotspotCount} hotspots " +
+                                     $"but there are {floorButtons.Count} floor buttons — extra buttons/hotspots are inert.", currentSlide);
+            }
             // Auto-advance slides are functional overlays (timed hold + step-back back-out), so their
             // beckon points down for the duration just like ShowOverlay; every other slide points up.
             Kondo.UI.BeckonGraphic.SetPointingDown(currentSlide.AutoAdvanceTarget != null);
