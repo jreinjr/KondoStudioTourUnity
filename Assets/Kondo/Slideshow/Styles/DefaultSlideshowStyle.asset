@@ -56,9 +56,9 @@ MonoBehaviour:
   font: {fileID: 11400000, guid: f69ead424b06a644c9ad9f8adb6cd45a, type: 2}
   fontSize: 42
   textColor: {r: 1, g: 1, b: 1, a: 1}
-  textBackgroundColor: {r: 0, g: 0, b: 0, a: 0.6}
+  textBackgroundColor: {r: 0, g: 0, b: 0, a: 0.89411765}
   textBackgroundPadding: {x: 24, y: 16}
-  maskTint: {r: 0, g: 0, b: 0, a: 0.8}
+  maskTint: {r: 0, g: 0, b: 0, a: 0.7882353}
   overlayDurationSeconds: 12
   backoutMinSeconds: 4
   overlayZoomScale: 1.1
@@ -71,7 +71,7 @@ MonoBehaviour:
   mouseActiveSeconds: 4
   mouseMoveThresholdPixels: 2
   rowBottomMarginDesign: 40
-  rowLabelSpacingDesign: 16
+  rowLabelSpacingDesign: 32
   navHotspotWidth: 480
   rowFont: {fileID: 11400000, guid: f69ead424b06a644c9ad9f8adb6cd45a, type: 2}
   rowFontSize: 54
