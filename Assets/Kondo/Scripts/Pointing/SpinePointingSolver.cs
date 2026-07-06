@@ -71,7 +71,8 @@ namespace Kondo.Pointing
                 HasBody = false;
             }
 
-            return horizontal.ToHorizontalSample(HasBody, BodyPosition, frame.HoverZ, frame.SelectZ);
+            return horizontal.ToHorizontalSample(HasBody, BodyPosition, frame.HoverZ, frame.SelectZ,
+                                                 frame.RoomXAtLeftEdge, frame.RoomXAtRightEdge);
         }
     }
 }

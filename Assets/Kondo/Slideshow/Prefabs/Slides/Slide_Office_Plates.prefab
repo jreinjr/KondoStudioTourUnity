@@ -668,7 +668,7 @@ PrefabInstance:
     - target: {fileID: 599649219346655062, guid: a47fe0a0b004a0b4a87a188e9526db83, type: 3}
       propertyPath: m_Sprite
       value: 
-      objectReference: {fileID: 21300000, guid: 5d4f87f44ad405c4ea6e1f11fd47349b, type: 3}
+      objectReference: {fileID: -5902675768352569244, guid: 93f665e45a4a9e8439cc068b1f49eaf3, type: 3}
     - target: {fileID: 1368366856846558994, guid: a47fe0a0b004a0b4a87a188e9526db83, type: 3}
       propertyPath: m_Name
       value: FocusMask

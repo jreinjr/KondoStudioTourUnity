@@ -427,8 +427,8 @@ RectTransform:
   m_GameObject: {fileID: 5892483511247505885}
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 2.879738, y: 2.879738, z: 2.879738}
-  m_ConstrainProportionsScale: 0
+  m_LocalScale: {x: 2.45, y: 2.45, z: 2.45}
+  m_ConstrainProportionsScale: 1
   m_Children:
   - {fileID: 2919956268690644997}
   - {fileID: 6792177639821300161}
@@ -437,7 +437,7 @@ RectTransform:
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
   m_AnchoredPosition: {x: 0.000030518, y: 0}
-  m_SizeDelta: {x: 720, y: 480}
+  m_SizeDelta: {x: 720, y: 540}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!225 &1117274384749438190
 CanvasGroup:
@@ -468,9 +468,11 @@ MonoBehaviour:
   overrideTiming: 0
   delaySeconds: 0.4
   fadeSeconds: 0.6
+  autoFadeOut: 0
+  autoFadeOutSeconds: 10
   player: {fileID: 7082099925736056708}
   display: {fileID: 5724950173993679092}
-  videoPath: Takahiro at wheel.mp4
+  videoPath: Takahiro at wheel_unsquare.mp4
   loop: 0
 --- !u!1 &6317642012773209032
 GameObject:
@@ -624,7 +626,7 @@ MonoBehaviour:
   backgroundImage: {fileID: 971566233483767739}
   backgroundVideoDisplay: {fileID: 8763422658876052054}
   backgroundPlayer: {fileID: 4446620890810354612}
-  backgroundVideoPath: Takahiro at wheel_unsquare.mp4
+  backgroundVideoPath: Takahiro at wheel.mp4
   autoAdvance: 0
   autoAdvanceMode: 0
   autoAdvanceTarget:
@@ -1059,8 +1061,8 @@ RectTransform:
   m_GameObject: {fileID: 8635960358209509233}
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1.389, y: 1.5799876, z: 1.389}
-  m_ConstrainProportionsScale: 0
+  m_LocalScale: {x: 3.5799997, y: 4.07225, z: 3.5799997}
+  m_ConstrainProportionsScale: 1
   m_Children: []
   m_Father: {fileID: 6407587979024460350}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
@@ -1362,6 +1364,10 @@ PrefabInstance:
       value: ' '
       objectReference: {fileID: 0}
     - target: {fileID: 9079644667671915884, guid: f60a8fb6ebb9a604199fe4b724f873aa, type: 3}
+      propertyPath: action
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 9079644667671915884, guid: f60a8fb6ebb9a604199fe4b724f873aa, type: 3}
       propertyPath: point.x
       value: 0.69
       objectReference: {fileID: 0}
@@ -1385,6 +1391,26 @@ PrefabInstance:
       propertyPath: arrowPointsRight
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 9079644667671915884, guid: f60a8fb6ebb9a604199fe4b724f873aa, type: 3}
+      propertyPath: overlayDurationOverride
+      value: 86
+      objectReference: {fileID: 0}
+    - target: {fileID: 9079644667671915884, guid: f60a8fb6ebb9a604199fe4b724f873aa, type: 3}
+      propertyPath: overrideOverlayDuration
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 9079644667671915884, guid: f60a8fb6ebb9a604199fe4b724f873aa, type: 3}
+      propertyPath: overlayElements.Array.size
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 9079644667671915884, guid: f60a8fb6ebb9a604199fe4b724f873aa, type: 3}
+      propertyPath: 'overlayElements.Array.data[0]'
+      value: 
+      objectReference: {fileID: 1832557200158229785}
+    - target: {fileID: 9079644667671915884, guid: f60a8fb6ebb9a604199fe4b724f873aa, type: 3}
+      propertyPath: 'overlayElements.Array.data[1]'
+      value: 
+      objectReference: {fileID: 2758253116246927864}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -1414,7 +1440,7 @@ PrefabInstance:
     - target: {fileID: 2881893448296422795, guid: f60a8fb6ebb9a604199fe4b724f873aa, type: 3}
       propertyPath: m_Sprite
       value: 
-      objectReference: {fileID: 10915, guid: 0000000000000000f000000000000000, type: 0}
+      objectReference: {fileID: 0}
     - target: {fileID: 2881893448296422795, guid: f60a8fb6ebb9a604199fe4b724f873aa, type: 3}
       propertyPath: m_Color.b
       value: 1
@@ -1513,7 +1539,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 9079644667671915884, guid: f60a8fb6ebb9a604199fe4b724f873aa, type: 3}
       propertyPath: label
-      value: V
+      value: ' '
       objectReference: {fileID: 0}
     - target: {fileID: 9079644667671915884, guid: f60a8fb6ebb9a604199fe4b724f873aa, type: 3}
       propertyPath: point.x
@@ -1525,7 +1551,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 9079644667671915884, guid: f60a8fb6ebb9a604199fe4b724f873aa, type: 3}
       propertyPath: target.kind
-      value: 1
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 9079644667671915884, guid: f60a8fb6ebb9a604199fe4b724f873aa, type: 3}
       propertyPath: fillDirection
@@ -1534,6 +1560,10 @@ PrefabInstance:
     - target: {fileID: 9079644667671915884, guid: f60a8fb6ebb9a604199fe4b724f873aa, type: 3}
       propertyPath: arrowPointsRight
       value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 9079644667671915884, guid: f60a8fb6ebb9a604199fe4b724f873aa, type: 3}
+      propertyPath: target.transitionVideoPath
+      value: Transitions/wheel-to-kiln.mp4
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -1863,6 +1893,10 @@ PrefabInstance:
       propertyPath: m_Enabled
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 8248605108294190613, guid: 30ab4a25ad73efd46909039576e6cd63, type: 3}
+      propertyPath: autoFadeOut
+      value: 1
+      objectReference: {fileID: 0}
     - target: {fileID: 8841339366859456818, guid: 30ab4a25ad73efd46909039576e6cd63, type: 3}
       propertyPath: m_Pivot.x
       value: 0.5
@@ -1937,11 +1971,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8841339366859456818, guid: 30ab4a25ad73efd46909039576e6cd63, type: 3}
       propertyPath: m_AnchoredPosition.x
-      value: -272
+      value: -268
       objectReference: {fileID: 0}
     - target: {fileID: 8841339366859456818, guid: 30ab4a25ad73efd46909039576e6cd63, type: 3}
       propertyPath: m_AnchoredPosition.y
-      value: -659
+      value: -738
       objectReference: {fileID: 0}
     - target: {fileID: 8841339366859456818, guid: 30ab4a25ad73efd46909039576e6cd63, type: 3}
       propertyPath: m_LocalEulerAnglesHint.x
@@ -1964,6 +1998,17 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 30ab4a25ad73efd46909039576e6cd63, type: 3}
+--- !u!114 &2758253116246927864 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 8248605108294190613, guid: 30ab4a25ad73efd46909039576e6cd63, type: 3}
+  m_PrefabInstance: {fileID: 6070753603488460781}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5dd3f33dc04658541b12fe3a5c21d03a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Kondo.Slideshow.SlideFadeInElement
 --- !u!224 &3354365281229074143 stripped
 RectTransform:
   m_CorrespondingSourceObject: {fileID: 8841339366859456818, guid: 30ab4a25ad73efd46909039576e6cd63, type: 3}

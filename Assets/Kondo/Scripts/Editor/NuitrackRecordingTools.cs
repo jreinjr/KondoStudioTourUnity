@@ -44,13 +44,16 @@ namespace Kondo.EditorTools
             foreach (var existing in go.GetComponents<NuitrackRecordingPlayer>())
                 Object.DestroyImmediate(existing);
 
+            InteractionSettings settings = KondoSceneBuilder.EnsureInteractionSettings();
+
             var recorder = go.AddComponent<NuitrackRecorder>();
             recorder.calibrator = calibrator;
             recorder.pointerManager = manager;
+            recorder.settings = settings;
 
             var player = go.AddComponent<NuitrackRecordingPlayer>();
             player.calibrator = calibrator;
-            player.playOnStart = false; // scene default is the live kiosk; enable per test session
+            player.settings = settings; // playback file/toggles live on the asset (playOnStart defaults off: live kiosk)
             manager.recordingPlayer = player;
 
             EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
@@ -184,7 +187,11 @@ namespace Kondo.EditorTools
             DrawDefaultInspector();
             var player = (NuitrackRecordingPlayer)target;
 
-            if (GUILayout.Button("Browse…"))
+            if (player.settings == null)
+            {
+                EditorGUILayout.HelpBox("Assign an InteractionSettings asset to set the recording path (it lives in the asset's Nuitrack Recording (playback) block).", MessageType.Warning);
+            }
+            else if (GUILayout.Button("Browse…"))
             {
                 string dir = NuitrackRecordingFormat.DefaultDirectory;
                 Directory.CreateDirectory(dir);
@@ -194,11 +201,11 @@ namespace Kondo.EditorTools
                 {
                     string fullDir = Path.GetFullPath(dir);
                     string fullPicked = Path.GetFullPath(picked);
-                    Undo.RecordObject(player, "Set recording path");
-                    player.filePath = fullPicked.StartsWith(fullDir)
+                    Undo.RecordObject(player.settings, "Set recording path");
+                    player.settings.recordingFilePath = fullPicked.StartsWith(fullDir)
                         ? Path.GetFileName(fullPicked)
                         : fullPicked;
-                    EditorUtility.SetDirty(player);
+                    EditorUtility.SetDirty(player.settings);
                 }
             }
 

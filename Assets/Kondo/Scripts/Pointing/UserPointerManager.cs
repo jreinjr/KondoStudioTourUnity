@@ -23,21 +23,28 @@ namespace Kondo.Pointing
         [Tooltip("Animated cursor prefab with an Animator Controller (used when Cursor Mode = Animated). If unassigned, falls back to the classic prefab.")]
         public PointerCursorView animatedCursorPrefab;
 
-        [Tooltip("Which cursor prefab drives all users: the classic ring/dot or the Animator-driven prefab.")]
-        public PointerCursorMode cursorMode = PointerCursorMode.Classic;
-
-        [Header("Pointing Strategy")]
-        [Tooltip("Which pointing implementation drives the cursor. Switchable live in Play mode.")]
-        public PointingMode pointingMode = PointingMode.ArmRay;
-
-        [Tooltip("Where skeletons come from: the live Nuitrack sensor, or a NuitrackRecordingPlayer replaying a recorded session. Orthogonal to the pointing mode; the mouse-override modes ignore it. Switchable live in Play mode.")]
-        public NuitrackInputSource inputSource = NuitrackInputSource.LiveSensor;
-
         [Tooltip("Replays a recorded session when Input Source = NuitrackRecording.")]
         public Kondo.Recording.NuitrackRecordingPlayer recordingPlayer;
 
-        [Tooltip("Mapping + smoothing for the horizontal-only pointing modes (JointBoundsCenter, SpineHorizontal). Needs on-site calibration.")]
-        public HorizontalPointingConfig horizontalPointing = new HorizontalPointingConfig();
+        [Header("Settings")]
+        [Tooltip("Project-wide interaction behavior (modes, solver tuning, zones, cursor lifecycle). All tunables live on this shared asset; only scene references stay on the component.")]
+        public InteractionSettings settings;
+
+        [Tooltip("Per-install venue measurements (room-X ↔ screen-X mapping for the horizontal modes and floor buttons).")]
+        public VenueSettings venue;
+
+        public PointerCursorMode cursorMode => settings != null ? settings.cursorMode : PointerCursorMode.Classic;
+        public PointingMode pointingMode => settings != null ? settings.pointingMode : PointingMode.ArmRay;
+        public NuitrackInputSource inputSource => settings != null ? settings.inputSource : NuitrackInputSource.LiveSensor;
+
+        static readonly HorizontalPointingConfig FallbackHorizontalPointing = new HorizontalPointingConfig();
+        public HorizontalPointingConfig horizontalPointing => settings != null ? settings.horizontalPointing : FallbackHorizontalPointing;
+
+        /// <summary>Room-space X (meters) that maps to the left screen edge (U=0) before flip. Venue calibration, shared with the floor buttons.</summary>
+        public float RoomXAtLeftEdgeMeters => venue != null ? venue.roomXAtLeftEdgeMeters : -1.5f;
+
+        /// <summary>Room-space X (meters) that maps to the right screen edge (U=1) before flip.</summary>
+        public float RoomXAtRightEdgeMeters => venue != null ? venue.roomXAtRightEdgeMeters : 1.5f;
 
         /// <summary>
         /// True for the horizontal-only modes where the cursor's vertical position encodes the
@@ -57,46 +64,33 @@ namespace Kondo.Pointing
         public bool IsMouseDriven =>
             pointingMode == PointingMode.MouseOverride || pointingMode == PointingMode.MouseOverrideWithDistance;
 
-        [Tooltip("Interaction box for the BoxCursor pointing mode (also visualized by the skeleton debug overlay).")]
-        public BoxCursorConfig boxCursor = new BoxCursorConfig();
+        static readonly BoxCursorConfig FallbackBoxCursor = new BoxCursorConfig();
+        public BoxCursorConfig boxCursor => settings != null ? settings.boxCursor : FallbackBoxCursor;
 
-        [Header("Joint Filtering")]
-        public JointFilterConfig jointFilter = new JointFilterConfig();
+        static readonly JointFilterConfig FallbackJointFilter = new JointFilterConfig();
+        public JointFilterConfig jointFilter => settings != null ? settings.jointFilter : FallbackJointFilter;
 
-        [Header("Aim Ray")]
-        public RayModelConfig rayModel = new RayModelConfig();
+        static readonly RayModelConfig FallbackRayModel = new RayModelConfig();
+        public RayModelConfig rayModel => settings != null ? settings.rayModel : FallbackRayModel;
 
-        [Header("Pointing Detection")]
-        public PointingDetectionConfig pointingDetection = new PointingDetectionConfig();
+        static readonly PointingDetectionConfig FallbackPointingDetection = new PointingDetectionConfig();
+        public PointingDetectionConfig pointingDetection => settings != null ? settings.pointingDetection : FallbackPointingDetection;
 
-        [Header("Cursor Smoothing (screen-space One Euro, runs at sensor cadence)")]
-        public OneEuroParams cursorFilter = new OneEuroParams(0.3f, 0.4f, 0.6f);
+        public OneEuroParams cursorFilter => settings != null ? settings.cursorFilter : new OneEuroParams(0.3f, 0.4f, 0.6f);
 
-        [Header("Cursor Outlier Rejection (runs before smoothing)")]
-        public UvOutlierGateConfig outlierGate = new UvOutlierGateConfig();
+        static readonly UvOutlierGateConfig FallbackOutlierGate = new UvOutlierGateConfig();
+        public UvOutlierGateConfig outlierGate => settings != null ? settings.outlierGate : FallbackOutlierGate;
 
-        [Header("Cursor Spring & Rest Stabilizer (runs at render rate)")]
-        public CursorStabilizerConfig cursorStabilizer = new CursorStabilizerConfig();
+        static readonly CursorStabilizerConfig FallbackCursorStabilizer = new CursorStabilizerConfig();
+        public CursorStabilizerConfig cursorStabilizer => settings != null ? settings.cursorStabilizer : FallbackCursorStabilizer;
 
-        [Header("Active User Selection")]
-        [Tooltip("How the single active (slideshow-driving) user is chosen. Switchable live in Play mode.")]
-        public ActiveUserMode activeUserMode = ActiveUserMode.CentralPointing;
-
-        [Tooltip("ClosestToScreen: a challenger must stand at least this much closer to the wall (meters) than the active user to steal.")]
-        [Min(0f)] public float closestDepthStealMarginMeters = 0.25f;
-
-        [Tooltip("ClosestToScreen: minimum seconds the active user keeps status before a closer challenger can steal.")]
-        [Min(0f)] public float closestMinHoldSeconds = 1f;
-
-        [Tooltip("Depth zones: a user must be at room-space Z <= this (closer to the wall; wall is at negative Z) for the Hover zone. Used by the slideshow hover/select gating and the CentralClosestZone selector.")]
-        public float maxHoverZ = 2.5f;
-
-        [Tooltip("Depth zones: a user must be at room-space Z <= this (closer than MaxHoverZ) for the Select zone. Also centers the floor-button row when the FloorButtonTracker follows the Select line.")]
-        public float maxSelectZ = 1.5f;
-
-        [Tooltip("Depth zones: back-out line. While an overlay is open or an auto-advancing slide is holding, the active user stepping back past this Z (farther from the wall) backs out of it. Leave the override off to sit halfway between the Select and Hover lines; enable it to set an explicit distance.")]
-        public bool overrideBackoutZ = false;
-        public float maxBackoutZOverride = 2.0f;
+        public ActiveUserMode activeUserMode => settings != null ? settings.activeUserMode : ActiveUserMode.CentralPointing;
+        public float closestDepthStealMarginMeters => settings != null ? settings.closestDepthStealMarginMeters : 0.25f;
+        public float closestMinHoldSeconds => settings != null ? settings.closestMinHoldSeconds : 1f;
+        public float maxHoverZ => settings != null ? settings.maxHoverZ : 2.5f;
+        public float maxSelectZ => settings != null ? settings.maxSelectZ : 1.5f;
+        public bool overrideBackoutZ => settings != null && settings.overrideBackoutZ;
+        public float maxBackoutZOverride => settings != null ? settings.maxBackoutZOverride : 2.0f;
 
         /// <summary>
         /// Back-out depth line (meters): the active user stepping back past this Z (farther from the
@@ -105,39 +99,19 @@ namespace Kondo.Pointing
         /// </summary>
         public float MaxBackoutZ => overrideBackoutZ ? maxBackoutZOverride : (maxSelectZ + maxHoverZ) * 0.5f;
 
-        [Tooltip("FirstSeenInHover: depth hysteresis (meters). The active holder keeps the cursor until they step past MaxHoverZ + this margin, even though acquisition still requires being within MaxHoverZ. Prevents boundary flicker from sensor jitter.")]
-        [Min(0f)] public float hoverExitMarginMeters = 0.2f;
+        public float hoverExitMarginMeters => settings != null ? settings.hoverExitMarginMeters : 0.2f;
+        public float stealMarginMeters => settings != null ? settings.stealMarginMeters : 0.3f;
+        public float minHoldSeconds => settings != null ? settings.minHoldSeconds : 1.5f;
+        public float activeLossGraceSeconds => settings != null ? settings.activeLossGraceSeconds : 0.7f;
+        public float candidateMinPointSeconds => settings != null ? settings.candidateMinPointSeconds : 0.3f;
+        public float userLostGraceSeconds => settings != null ? settings.userLostGraceSeconds : 1f;
+        public bool showInactiveCursors => settings == null || settings.showInactiveCursors;
+        public bool inactiveRequiresPointing => settings != null && settings.inactiveRequiresPointing;
+        public float cursorHoldSeconds => settings != null ? settings.cursorHoldSeconds : 0.4f;
+        public float cursorFadeInSeconds => settings != null ? settings.cursorFadeInSeconds : 0.15f;
+        public float cursorFadeOutSeconds => settings != null ? settings.cursorFadeOutSeconds : 0.5f;
 
-        [Tooltip("A challenger must stand this much closer to the screen's center axis (meters) to steal active status from a pointing user.")]
-        [Min(0f)] public float stealMarginMeters = 0.3f;
-
-        [Tooltip("Minimum seconds a user keeps active status before anyone may steal it (while they keep pointing).")]
-        [Min(0f)] public float minHoldSeconds = 1.5f;
-
-        [Tooltip("Seconds the active user keeps status after they stop pointing, before handoff.")]
-        [Min(0f)] public float activeLossGraceSeconds = 0.7f;
-
-        [Tooltip("A user must have been pointing at least this long to become a candidate for active status.")]
-        [Min(0f)] public float candidateMinPointSeconds = 0.3f;
-
-        [Tooltip("Seconds after a skeleton disappears before its pointer state and cursor are removed.")]
-        [Min(0f)] public float userLostGraceSeconds = 1f;
-
-        [Header("Cursor Lifecycle & Appearance")]
-        [Tooltip("Show cursors for non-active users (the active cursor is always shown).")]
-        public bool showInactiveCursors = true;
-
-        [Tooltip("Only show an inactive cursor while its user actually counts as pointing (hides incidental wall hits from arms in transit).")]
-        public bool inactiveRequiresPointing = false;
-
-        [Tooltip("Seconds the cursor holds its last position after aim is lost, before fading out.")]
-        [Min(0f)] public float cursorHoldSeconds = 0.4f;
-
-        [Min(0.01f)] public float cursorFadeInSeconds = 0.15f;
-        [Min(0.01f)] public float cursorFadeOutSeconds = 0.5f;
-
-        [Tooltip("Per-user identity colors, applied as a tint to inactive cursors (indexed by user ID).")]
-        public Color[] userPalette =
+        static readonly Color[] FallbackUserPalette =
         {
             new Color(0.25f, 0.8f, 1f),
             new Color(1f, 0.4f, 0.75f),
@@ -146,6 +120,7 @@ namespace Kondo.Pointing
             new Color(0.7f, 0.55f, 1f),
             new Color(1f, 0.55f, 0.3f),
         };
+        public Color[] userPalette => settings != null ? settings.userPalette : FallbackUserPalette;
 
         public class PointerState
         {
@@ -208,6 +183,8 @@ namespace Kondo.Pointing
         PointingMode lastPointingMode;
         NuitrackInputSource lastInputSource;
         ActiveUserMode lastActiveUserMode;
+        InteractionSettings lastSettings;
+        VenueSettings lastVenue;
 
         public IReadOnlyDictionary<int, PointerState> States => states;
         public int ActiveUserId { get; private set; } = -1;
@@ -222,9 +199,15 @@ namespace Kondo.Pointing
 
         void Awake()
         {
+            if (settings == null)
+                Debug.LogWarning("[UserPointerManager] No InteractionSettings asset assigned — using built-in defaults.", this);
+            if (venue == null)
+                Debug.LogWarning("[UserPointerManager] No VenueSettings asset assigned — using built-in defaults.", this);
             lastPointingMode = pointingMode;
             lastInputSource = inputSource;
             lastActiveUserMode = activeUserMode;
+            lastSettings = settings;
+            lastVenue = venue;
             activeSelector = BuildActiveSelector();
         }
 
@@ -296,7 +279,8 @@ namespace Kondo.Pointing
                     continue;
                 }
 
-                st.Sample = st.Solver.Update(new PointingFrame(user, dt, roomFromSensor, screen, maxHoverZ, maxSelectZ));
+                st.Sample = st.Solver.Update(new PointingFrame(user, dt, roomFromSensor, screen, maxHoverZ, maxSelectZ,
+                                                               RoomXAtLeftEdgeMeters, RoomXAtRightEdgeMeters));
                 st.HasBody = st.Solver.HasBody;
                 st.BodyPosition = st.Solver.BodyPosition;
 
@@ -403,6 +387,16 @@ namespace Kondo.Pointing
         /// <summary>Apply live changes to the pointing/active-user dropdowns: rebuild solvers / swap the selector.</summary>
         void ApplyModeSwitches()
         {
+            if (settings != lastSettings || venue != lastVenue)
+            {
+                // A whole settings asset was swapped at runtime: existing solvers captured
+                // config references from the old asset, so rebuild everything from scratch.
+                lastSettings = settings;
+                lastVenue = venue;
+                lastPointingMode = pointingMode;
+                lastInputSource = inputSource;
+                ClearAllStates();
+            }
             if (pointingMode != lastPointingMode)
             {
                 lastPointingMode = pointingMode;

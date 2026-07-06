@@ -64,7 +64,9 @@ namespace Kondo.Slideshow
         public SlideFadeInElement[] overlayElements;
         public bool overrideOverlayDuration;
         [Min(0f)] public float overlayDurationOverride = 6f;
-        [Tooltip("Override the zoom level this overlay zooms to (1 = no zoom). Otherwise uses the style's overlayZoomScale.")]
+        [Tooltip("Override the zoom level this hotspot zooms to (1 = no zoom): the overlay zoom for ShowOverlay, " +
+                 "or the departing slide's zoom for a Crossfade/FadeThroughBlack transition. " +
+                 "Otherwise uses the style's overlayZoomScale.")]
         public bool overrideOverlayZoom;
         [Min(1f)] public float overlayZoomScaleOverride = 1.1f;
 
@@ -163,11 +165,13 @@ namespace Kondo.Slideshow
         /// <paramref name="requireRelease"/> (the RequireReentry guard), dwell is also held off
         /// until the cursor has been seen off this hotspot at least once since the last reset.
         /// <paramref name="dwellSecondsOverride"/> &gt; 0 replaces the style/per-hotspot dwell
-        /// duration (the floor-button settle delay). Returns true exactly once, on the frame
-        /// dwell completes.
+        /// duration (the floor-button settle delay). <paramref name="externalHighlight01"/>
+        /// &gt;= 0 drives the pre-dwell highlight continuously (the floor-button approach fade,
+        /// 0 = idle/invisible, 1 = full preview) instead of the default snap-to-full on hover.
+        /// Returns true exactly once, on the frame dwell completes.
         /// </summary>
         public bool UpdateHover(bool hovered, bool dwellEnabled, bool requireRelease, float dt,
-                                float dwellSecondsOverride = -1f)
+                                float dwellSecondsOverride = -1f, float externalHighlight01 = -1f)
         {
             if (isPlaceholder)
             {
@@ -192,9 +196,12 @@ namespace Kondo.Slideshow
                 ? Mathf.Min(1f, dwell01 + rate)
                 : Mathf.Max(0f, dwell01 - rate * decay);
 
-            // Hover-zone hover = full highlight without dwell; otherwise track the dwell curve.
+            // Hover-zone hover = full highlight without dwell (or the externally driven
+            // approach strength when supplied); otherwise track the dwell curve.
             float blend = style != null ? style.dwellAlphaCurve.Evaluate(dwell01) : dwell01;
-            highlight01 = (hovered && !dwellEnabled) ? 1f : blend;
+            highlight01 = (hovered && !dwellEnabled)
+                ? (externalHighlight01 >= 0f ? externalHighlight01 : 1f)
+                : blend;
 
             float max = style != null ? style.hotspotHoverMaxAlpha : 0.85f;
             float preview = style != null ? style.investigationPreviewAlpha : 0.55f;
@@ -207,7 +214,9 @@ namespace Kondo.Slideshow
             if (!isInvestigation)
                 alpha = IdleAlpha;
             else if (hovered && !dwellEnabled)
-                alpha = preview;
+                alpha = externalHighlight01 >= 0f
+                    ? Mathf.Lerp(IdleAlpha, preview, externalHighlight01)
+                    : preview;
             else
                 alpha = Mathf.Lerp(hovered ? preview : IdleAlpha, max, blend);
             if (group != null)

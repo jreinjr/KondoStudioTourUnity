@@ -285,12 +285,13 @@ namespace Kondo.EditorTools
 
             var controller = rig.AddComponent<SlideshowController>();
             controller.style = style;
+            // Interaction model / hotspot mode / wake triggers live on the shared settings asset
+            // (never overwritten by a rebuild), so a rebuild never silently flips the exhibit.
+            controller.settings = KondoSceneBuilder.EnsureInteractionSettings();
             controller.slideCanvas = slideCanvas;
             controller.blackout = blackoutGroup;
             controller.pointers = provider;
             controller.video = transitionVideo;
-            // Interaction model stays at its DepthZones default so a rebuild never silently flips
-            // the exhibit; switching to FloorButtons is a deliberate inspector step.
             controller.floorButtons = Object.FindFirstObjectByType<FloorButtonTracker>();
             if (controller.floorButtons == null)
                 Debug.LogWarning("[KondoSlideshowBuilder] No FloorButtonTracker in the scene — the FloorButtons interaction model would be inert. Run 'Kondo/Build Studio Tour Scene' for the full rig.");

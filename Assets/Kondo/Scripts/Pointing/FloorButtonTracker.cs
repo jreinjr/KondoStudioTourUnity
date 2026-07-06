@@ -2,6 +2,7 @@ using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
+using Kondo.Core;
 
 namespace Kondo.Pointing
 {
@@ -38,6 +39,9 @@ namespace Kondo.Pointing
         [Tooltip("Back-out radius (meters) around a pad's center: while an overlay is open or an auto-advance slide holds, stepping outside this radius — in ANY direction — backs out. Replaces the backward-only back-out line in the FloorButtons model.")]
         [Min(0.1f)] public float backoutRadiusMeters = 0.75f;
 
+        [Tooltip("Approach-highlight radius (meters), measured from the pad RECTANGLE edge (not its center): the preview pad's on-screen highlight is invisible at this distance and fades up to the full preview alpha exactly at the pad edge, where stepping on selects.")]
+        [Min(0.05f)] public float highlightRadiusMeters = 1.0f;
+
         [Tooltip("Spread the pad centers across the pointer manager's horizontalPointing X range (with its flip), so the cursor calibration positions the buttons too. Disable to use the explicit edges below.")]
         public bool edgesFollowHorizontalPointing = true;
 
@@ -62,10 +66,19 @@ namespace Kondo.Pointing
         [Tooltip("Supplies the active user's room-space body position and the shared Z/X calibration.")]
         public UserPointerManager pointerManager;
 
-        public FloorButtonConfig config = new FloorButtonConfig();
+        [Header("Settings")]
+        [Tooltip("Project-wide interaction behavior; the pad geometry lives in its Floor Buttons block.")]
+        public InteractionSettings settings;
 
-        [Tooltip("Draw the pads and threshold lines in the Scene view (green = occupied, white = armed, gray = disarmed, yellow = preview).")]
-        public bool drawGizmos = true;
+        static readonly FloorButtonConfig FallbackConfig = new FloorButtonConfig();
+        public FloorButtonConfig config => settings != null ? settings.floorButtons : FallbackConfig;
+        public bool drawGizmos => settings == null || settings.drawFloorButtonGizmos;
+
+        void Awake()
+        {
+            if (settings == null)
+                Debug.LogWarning("[FloorButtonTracker] No InteractionSettings asset assigned — using built-in defaults.", this);
+        }
 
         bool[] occupied = new bool[0];
         bool[] armed = new bool[0];
@@ -109,6 +122,14 @@ namespace Kondo.Pointing
         public bool InApproachZone { get; private set; }
 
         /// <summary>
+        /// The pad the user is laterally aligned with (same nearest-center rule as
+        /// <see cref="PreviewIndex"/>) but WITHOUT the hover-Z gate, or -1 when there is no
+        /// body or a pad is occupied. The approach-highlight fade keys off this so it can
+        /// start at the highlight radius even when that reaches beyond the hover line.
+        /// </summary>
+        public int NearestPadIndex { get; private set; } = -1;
+
+        /// <summary>
         /// Whether the interacting user is still within the back-out radius of pad
         /// <paramref name="index"/> (or of ANY pad when index is -1) — any-direction distance
         /// from the pad center. Null when neither a real body nor the key simulation supplies
@@ -138,6 +159,31 @@ namespace Kondo.Pointing
             return Mathf.Sqrt(dx * dx + dz * dz);
         }
 
+        /// <summary>Planar XZ distance from the body to pad <paramref name="index"/>'s rectangle (0 when on/over it).</summary>
+        float DistanceToPadRect(int index)
+        {
+            float dx = Mathf.Max(0f, Mathf.Abs(bodyPosition.x - PadCenterX(index)) - config.padWidthMeters * 0.5f);
+            float dz = Mathf.Max(0f, Mathf.Abs(bodyPosition.z - LineZ) - config.padDepthMeters * 0.5f);
+            return Mathf.Sqrt(dx * dx + dz * dz);
+        }
+
+        /// <summary>
+        /// Continuous approach-highlight strength for pad <paramref name="index"/>: 0 at/beyond
+        /// highlightRadiusMeters from the pad rectangle, 1 at the rectangle edge (the point of
+        /// selection) and while occupied (real or key-simulated). 0 with no body. Pure geometry
+        /// per pad — the single-preview policy lives in the slideshow controller.
+        /// </summary>
+        public float HighlightStrength01(int index)
+        {
+            if (index < 0 || index >= Count)
+                return 0f;
+            if (IsOccupied(index))
+                return 1f; // occupant holds full preview; the settle dwell brightens from there
+            if (!hasBody)
+                return 0f;
+            return Mathf.Clamp01(1f - DistanceToPadRect(index) / Mathf.Max(0.05f, config.highlightRadiusMeters));
+        }
+
         /// <summary>Disarm every button: each must see the user OFF it before it can fire again. Called by the slideshow on every slide entry.</summary>
         public void RearmAll()
         {
@@ -151,13 +197,12 @@ namespace Kondo.Pointing
             int n = Mathf.Max(1, config.buttonCount);
             float u = (index + 0.5f) / n; // screen-space fraction, 0 = left edge
             float left, right;
-            if (config.edgesFollowHorizontalPointing && pointerManager != null && pointerManager.horizontalPointing != null)
+            if (config.edgesFollowHorizontalPointing && pointerManager != null)
             {
-                var hp = pointerManager.horizontalPointing;
                 // Invert the cursor mapping (room X -> U with optional flip) so button order
-                // matches label order on screen.
-                float t = hp.flipX ? 1f - u : u;
-                return Mathf.Lerp(hp.roomXAtLeftEdgeMeters, hp.roomXAtRightEdgeMeters, t);
+                // matches label order on screen. The X edges are venue calibration on the manager.
+                float t = pointerManager.horizontalPointing.flipX ? 1f - u : u;
+                return Mathf.Lerp(pointerManager.RoomXAtLeftEdgeMeters, pointerManager.RoomXAtRightEdgeMeters, t);
             }
             left = config.roomXAtScreenLeftMeters;
             right = config.roomXAtScreenRightMeters;
@@ -287,14 +332,12 @@ namespace Kondo.Pointing
         void UpdatePreview()
         {
             PreviewIndex = -1;
+            NearestPadIndex = -1;
             InApproachZone = false;
 
             if (simulated || !hasBody || AnyOccupied || pointerManager == null)
                 return;
-            if (bodyPosition.z > pointerManager.maxHoverZ)
-                return; // beyond the approach zone
 
-            InApproachZone = true;
             int best = 0;
             float bestDist = float.MaxValue;
             for (int i = 0; i < occupied.Length; i++)
@@ -306,7 +349,13 @@ namespace Kondo.Pointing
                     best = i;
                 }
             }
-            PreviewIndex = best; // clamps to the edge pads, like the cursor pinning at the screen edge
+            NearestPadIndex = best; // clamps to the edge pads, like the cursor pinning at the screen edge
+
+            if (bodyPosition.z > pointerManager.maxHoverZ)
+                return; // beyond the approach zone
+
+            InApproachZone = true;
+            PreviewIndex = best;
         }
 
 #if UNITY_EDITOR
@@ -328,6 +377,15 @@ namespace Kondo.Pointing
                 {
                     Gizmos.color = Color.yellow;
                     Gizmos.DrawWireCube(center, size + new Vector3(0.06f, 0f, 0.06f));
+                }
+                if (i == NearestPadIndex)
+                {
+                    // Highlight fade contour: the approach highlight is 0 at this boundary and
+                    // ramps to full preview alpha at the pad edge. True corners are rounded
+                    // (distance to the RECTANGLE); the wire cube is a close, cheap stand-in.
+                    Gizmos.color = new Color(1f, 0.9f, 0.2f, 0.5f);
+                    float r2 = config.highlightRadiusMeters * 2f;
+                    Gizmos.DrawWireCube(center, size + new Vector3(r2, 0f, r2));
                 }
                 // Back-out radius: leaving this circle (any direction) cancels an overlay /
                 // early-advances an auto slide fired from this pad.

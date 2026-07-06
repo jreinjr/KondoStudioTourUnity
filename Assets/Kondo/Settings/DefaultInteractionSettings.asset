@@ -1,0 +1,134 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 23b62de9cfa62c9687ad136092db9eb3, type: 3}
+  m_Name: DefaultInteractionSettings
+  m_EditorClassIdentifier: Assembly-CSharp::Kondo.Core.InteractionSettings
+  cursorMode: 1
+  pointingMode: 2
+  inputSource: 0
+  activeUserMode: 1
+  horizontalPointing:
+    flipX: 1
+    hoverLineV01: 0.2
+    selectLineV01: 0.25
+    extentFilter:
+      minCutoff: 1
+      beta: 0.3
+      dCutoff: 1
+  boxCursor:
+    boxWidthMeters: 0.9
+    verticalOffsetMeters: 0
+    flipX: 1
+    useWristForHand: 0
+  jointFilter:
+    minConfidence: 0.5
+    requireGoodDepth: 1
+    maxExtrapolationSeconds: 0.3
+    extrapolationHalfLifeSeconds: 0.15
+    filter:
+      minCutoff: 1
+      beta: 0.5
+      dCutoff: 1
+  rayModel:
+    primaryModel: 1
+    useWristForHand: 1
+    forearmLengthMeters: 0.35
+    minSegmentLengthMeters: 0.05
+    modelUpgradeDwellSeconds: 0.2
+    armSwitchMargin: 0.15
+    armSwitchDwellSeconds: 0.4
+  pointingDetection:
+    enterExtensionRatio: 0.8
+    enterHandAboveTorsoMeters: 0
+    enterHandForwardMeters: 0.25
+    enterRayTowardWall: 0.2
+    requireScreenHitToEnter: 1
+    enterDwellSeconds: 0.25
+    exitExtensionRatio: 0.7
+    exitHandAboveTorsoMeters: -0.1
+    exitHandForwardMeters: 0.15
+    exitRayTowardWall: 0.1
+    exitDwellSeconds: 0.5
+  cursorFilter:
+    minCutoff: 1
+    beta: 1
+    dCutoff: 1
+  outlierGate:
+    maxJumpFromAverage: 0.4
+    averageWindowSeconds: 0.15
+    maxConsecutiveDiscards: 3
+  cursorStabilizer:
+    smoothTime: 0.01
+    restSpeedEnter: 0
+    restSpeedExit: 0.15
+    restSmoothTime: 0.05
+    restBlendSeconds: 0.05
+  closestDepthStealMarginMeters: 0.25
+  closestMinHoldSeconds: 1
+  maxHoverZ: 2.85
+  maxSelectZ: 2.2
+  overrideBackoutZ: 1
+  maxBackoutZOverride: 2.7
+  hoverExitMarginMeters: 0.2
+  stealMarginMeters: 0.3
+  minHoldSeconds: 1.5
+  activeLossGraceSeconds: 0.7
+  candidateMinPointSeconds: 0.3
+  userLostGraceSeconds: 1
+  showInactiveCursors: 1
+  inactiveRequiresPointing: 0
+  cursorHoldSeconds: 0.4
+  cursorFadeInSeconds: 0.15
+  cursorFadeOutSeconds: 0.5
+  userPalette:
+  - {r: 0.25, g: 0.8, b: 1, a: 1}
+  - {r: 1, g: 0.4, b: 0.75, a: 1}
+  - {r: 0.6, g: 1, b: 0.35, a: 1}
+  - {r: 1, g: 0.8, b: 0.25, a: 1}
+  - {r: 0.7, g: 0.55, b: 1, a: 1}
+  - {r: 1, g: 0.55, b: 0.3, a: 1}
+  floorButtons:
+    buttonCount: 4
+    lineZFollowsSelectZ: 1
+    lineZMeters: 1.5
+    padWidthMeters: 0.5
+    padDepthMeters: 0.25
+    exitMarginMeters: 0.15
+    settleSeconds: 0.25
+    backoutRadiusMeters: 0.75
+    highlightRadiusMeters: 0.8
+    edgesFollowHorizontalPointing: 1
+    roomXAtScreenLeftMeters: 1.5
+    roomXAtScreenRightMeters: -1.5
+  drawFloorButtonGizmos: 1
+  nuitrackRecordOnStart: 0
+  nuitrackRecordHotkeyEnabled: 1
+  nuitrackRecordFlushIntervalSeconds: 1
+  recordingFilePath: nuitrack_20260701_160630.knrec
+  recordingPlayOnStart: 0
+  recordingLoop: 0
+  drawSensorPose: 1
+  drawScreenRect: 1
+  drawFloorGrid: 1
+  drawSkeletons: 1
+  drawRays: 1
+  showStatsOverlay: 0
+  statsHotkeyEnabled: 1
+  aimCsvRecordOnStart: 0
+  aimCsvHotkeyEnabled: 1
+  aimCsvFlushIntervalSeconds: 1
+  interactionModel: 1
+  hotspotMode: 1
+  wakeOnHoverZone: 0
+  wakeOnSelectZone: 0
+  wakeOnButtonPress: 1
+  wakeOnButtonHover: 1

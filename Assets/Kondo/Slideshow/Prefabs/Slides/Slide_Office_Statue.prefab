@@ -648,7 +648,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 1070231940846116960, guid: fcdeb03fc66a7064ba7a349afb3a2677, type: 3}
+  m_Sprite: {fileID: 21300000, guid: 98f7d63235bc24d43b7d14b3723301cd, type: 3}
   m_Type: 0
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -783,9 +783,10 @@ PrefabInstance:
     - target: {fileID: 3648673615470356120, guid: 30ab4a25ad73efd46909039576e6cd63, type: 3}
       propertyPath: m_text
       value: "Takahiro made this sculpture from the Reduction series in 2014. He
-        fired it at Tenkawa Benzaiten Shrine, in the area of Yoshino, in Nara Prefecture,
-        Japan, in a pit kiln. Ash collected on the figure\u2019s head and shoulders,
-        creating a glistening glaze that drips down his face and chest."
+        made it from local clay and fired it outdoors at Tenkawa Benzaiten Shrine,
+        in the area of Yoshino, in Nara Prefecture, Japan. Ash collected on the figure\u2019s
+        head and shoulders, creating a glistening glaze that drips down his face
+        and chest."
       objectReference: {fileID: 0}
     - target: {fileID: 3648673615470356120, guid: 30ab4a25ad73efd46909039576e6cd63, type: 3}
       propertyPath: m_fontAsset

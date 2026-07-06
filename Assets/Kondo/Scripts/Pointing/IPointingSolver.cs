@@ -48,8 +48,13 @@ namespace Kondo.Pointing
         public readonly float HoverZ;
         /// <summary>Room-space Z (meters) of the Select-zone boundary (closer to the wall). The horizontal cursor reaches its select line at or within this distance.</summary>
         public readonly float SelectZ;
+        /// <summary>Room-space X (meters) mapping to the left screen edge (U=0) before flip. Venue calibration (see VenueSettings).</summary>
+        public readonly float RoomXAtLeftEdge;
+        /// <summary>Room-space X (meters) mapping to the right screen edge (U=1) before flip.</summary>
+        public readonly float RoomXAtRightEdge;
 
-        public PointingFrame(UserData user, float dt, Matrix4x4 roomFromSensor, ProjectionScreen screen, float hoverZ, float selectZ)
+        public PointingFrame(UserData user, float dt, Matrix4x4 roomFromSensor, ProjectionScreen screen, float hoverZ, float selectZ,
+                             float roomXAtLeftEdge, float roomXAtRightEdge)
         {
             User = user;
             Dt = dt;
@@ -57,6 +62,8 @@ namespace Kondo.Pointing
             Screen = screen;
             HoverZ = hoverZ;
             SelectZ = selectZ;
+            RoomXAtLeftEdge = roomXAtLeftEdge;
+            RoomXAtRightEdge = roomXAtRightEdge;
         }
     }
 
@@ -86,12 +93,6 @@ namespace Kondo.Pointing
     [Serializable]
     public class HorizontalPointingConfig
     {
-        [Tooltip("Room-space X (meters) that maps to the left screen edge (U=0) before flip.")]
-        public float roomXAtLeftEdgeMeters = -1.5f;
-
-        [Tooltip("Room-space X (meters) that maps to the right screen edge (U=1) before flip.")]
-        public float roomXAtRightEdgeMeters = 1.5f;
-
         [Tooltip("Mirror the horizontal axis (match the projection's flip so moving right on the floor moves the cursor right on the wall).")]
         public bool flipX = true;
 
@@ -106,12 +107,14 @@ namespace Kondo.Pointing
 
         /// <summary>
         /// Build the horizontal-only aim sample for a given room-space body position. Shared by
-        /// the spine and joint-bounds solvers. U comes from the body's lateral X; V interpolates
-        /// from <see cref="hoverLineV01"/> to <see cref="selectLineV01"/> as the body's Z closes
+        /// the spine and joint-bounds solvers. U comes from the body's lateral X (mapped over the
+        /// venue's room-X edge calibration, carried on the frame); V interpolates from
+        /// <see cref="hoverLineV01"/> to <see cref="selectLineV01"/> as the body's Z closes
         /// from <paramref name="hoverZ"/> (far) to <paramref name="selectZ"/> (near), so the
         /// cursor rises as the user approaches. OnScreen reflects the mapped X range.
         /// </summary>
-        public AimSample ToHorizontalSample(bool hasBody, Vector3 bodyRoom, float hoverZ, float selectZ)
+        public AimSample ToHorizontalSample(bool hasBody, Vector3 bodyRoom, float hoverZ, float selectZ,
+                                            float roomXAtLeftEdgeMeters, float roomXAtRightEdgeMeters)
         {
             if (!hasBody)
                 return new AimSample { HasRay = false, IsPointing = false, HasScreenUV = false };

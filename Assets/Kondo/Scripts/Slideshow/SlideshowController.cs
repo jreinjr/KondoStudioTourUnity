@@ -55,6 +55,8 @@ namespace Kondo.Slideshow
     public class SlideshowController : MonoBehaviour
     {
         public SlideshowStyle style;
+        [Tooltip("Project-wide interaction behavior (interaction model, hotspot selection, wake triggers). Those switches live on this shared asset; only scene references and the sleep/wake slide targets stay on the controller.")]
+        public Kondo.Core.InteractionSettings settings;
         [Tooltip("In-scene Slide instance the show starts on (must be a scene reference, NOT a prefab asset — " +
                  "the graph uses in-scene hotspot/auto-advance targets). The show drives the actual scene instances.")]
         public Slide startSlidePrefab;
@@ -64,15 +66,14 @@ namespace Kondo.Slideshow
         public SlideshowPointerProvider pointers;
         public TransitionVideoPlayer video;
 
+        public InteractionModel interactionModel => settings != null ? settings.interactionModel : InteractionModel.DepthZones;
+        public HotspotSelectionMode hotspotMode => settings != null ? settings.hotspotMode : HotspotSelectionMode.InImage;
+
         [Header("Interaction Model")]
-        [Tooltip("DepthZones: the original hover/select threshold lines. FloorButtons: five bounded floor pads mapped by index to the slide's hotspots (requires the Floor Buttons tracker below). Switchable live in Play mode.")]
-        public InteractionModel interactionModel = InteractionModel.DepthZones;
         [Tooltip("Floor-pad occupancy tracker (required for the FloorButtons model).")]
         public FloorButtonTracker floorButtons;
 
         [Header("Hotspot Selection")]
-        [Tooltip("How hotspots are selected. Switchable live in Play mode.")]
-        public HotspotSelectionMode hotspotMode = HotspotSelectionMode.InImage;
         [Tooltip("Bottom-row selection UI (required for the BottomRow mode).")]
         public HotspotRowView hotspotRow;
 
@@ -80,15 +81,29 @@ namespace Kondo.Slideshow
         [Tooltip("Instructional line shown above the hotspot row (coaches the visitor to stand / step forward / proceed).")]
         public SlideshowHelperText helperText;
 
+        [Header("Screensaver (sleep / wake)")]
+        [Tooltip("Where sleeping goes (the screensaver slide, an in-scene instance) and how. Sleep is global — every slide sleeps to this same target after the style's sleepTimeoutSeconds of no engagement. Leave the target slide empty to disable sleeping.")]
+        public SlideTransitionTarget sleepTarget = new SlideTransitionTarget { kind = TransitionKind.Crossfade };
+        [Tooltip("Where waking goes (typically the first content slide) and how. Fires when a wake trigger (on the interaction settings asset) is met while the screensaver is showing.")]
+        public SlideTransitionTarget wakeTarget = new SlideTransitionTarget { kind = TransitionKind.Crossfade };
+
+        public bool wakeOnHoverZone => settings == null || settings.wakeOnHoverZone;
+        public bool wakeOnSelectZone => settings == null || settings.wakeOnSelectZone;
+        public bool wakeOnButtonPress => settings == null || settings.wakeOnButtonPress;
+        public bool wakeOnButtonHover => settings == null || settings.wakeOnButtonHover;
+
         // Dev fallback when no tracked user supplies depth (e.g. the Editor): arrow keys
         // cycle this simulated zone None→Hover→Select. Ignored once a real body is present.
         InteractionZone devZone = InteractionZone.None;
 
         Slide currentSlide;
         SlideTransitionTarget pendingTarget;
+        SlideHotspot pendingFromHotspot; // hotspot that fired pendingTarget (null for auto-advance/sleep/wake); drives the departing zoom on fade transitions
         SlideshowState state;
         float idleEnteredTime; // when the current slide became interactive (TimedDebounce guard)
         bool autoBackoutEngaged; // the active user has been within the back-out line since this idle began
+        bool asleep; // showing the screensaver: Idle but dormant (no hotspots/auto-advance; polls wake triggers instead)
+        float lastEngagementTime; // last Idle frame any engagement signal was true; base of the sleep timer
         readonly HashSet<SlideHotspot> hovered = new HashSet<SlideHotspot>();
 
         readonly InImageHotspotSelector inImageSelector = new InImageHotspotSelector();
@@ -98,6 +113,7 @@ namespace Kondo.Slideshow
 
         public SlideshowState State => state;
         public Slide CurrentSlide => currentSlide;
+        public bool IsAsleep => asleep;
 
         void Start()
         {
@@ -107,6 +123,8 @@ namespace Kondo.Slideshow
                 enabled = false;
                 return;
             }
+            if (settings == null)
+                Debug.LogWarning("[SlideshowController] No InteractionSettings asset assigned — using built-in defaults.", this);
             if (blackout != null)
                 blackout.alpha = 0f;
 
@@ -114,6 +132,13 @@ namespace Kondo.Slideshow
             activeSelector = ResolveSelector();
 
             HideAllSlidesAtStartup();
+
+            // Boot asleep when the start slide IS the screensaver — inferred rather than a separate
+            // flag, so an "asleep on a content slide" contradiction is unrepresentable.
+            asleep = sleepTarget != null && sleepTarget.IsValid && sleepTarget.targetSlide == startSlidePrefab;
+            if (asleep && (wakeTarget == null || !wakeTarget.IsValid))
+                Debug.LogError("[SlideshowController] Booting asleep but wakeTarget has no target slide — the show can never wake.", this);
+            lastEngagementTime = Time.time;
 
             state = SlideshowState.FadingIn;
             currentSlide = ShowSlide(startSlidePrefab);
@@ -136,7 +161,7 @@ namespace Kondo.Slideshow
         {
             if (activeSelector == null)
                 return;
-            if (currentSlide != null && state == SlideshowState.Idle)
+            if (currentSlide != null && state == SlideshowState.Idle && !asleep)
             {
                 activeSelector.OnSlideChanged(currentSlide);
                 selectorSlide = currentSlide;
@@ -205,6 +230,38 @@ namespace Kondo.Slideshow
             {
                 zone = devZone;
             }
+
+            // Screensaver presence signals, from the model-agnostic primitives (not the on-screen
+            // cursor, which the floor-button model hides). In the mouse-override modes the synthetic
+            // user is pinned inside the Select zone and "pointing" whenever a mouse exists, so its
+            // body/zone/pointing signals are artifacts — mouse movement is the activity signal there.
+            bool mouseDriven = pm != null && pm.IsMouseDriven;
+            bool mouseActive = pointers != null && pointers.MouseRecentlyActive;
+            ScanBodiesForZones(pm, out bool bodyInHoverZone, out bool bodyInSelectZone);
+            bool padOccupied = floorButtons != null && floorButtons.AnyOccupied;
+            bool padApproach = floorButtons != null && (floorButtons.InApproachZone || floorButtons.PreviewIndex >= 0);
+
+            if (asleep)
+            {
+                bool wake = mouseDriven
+                    ? mouseActive || (wakeOnButtonPress && padOccupied) || (wakeOnButtonHover && padApproach)
+                    : (wakeOnHoverZone && bodyInHoverZone) || (wakeOnSelectZone && bodyInSelectZone)
+                      || (wakeOnButtonPress && padOccupied) || (wakeOnButtonHover && padApproach);
+                if (wake)
+                {
+                    string bodies = "";
+                    if (pm != null)
+                        foreach (var kv in pm.States)
+                            if (kv.Value.HasBody)
+                                bodies += $" u{kv.Key}:z={kv.Value.BodyPosition.z:F2}";
+                    Debug.Log($"[SlideshowController] Wake signals: mode={(pm != null ? pm.pointingMode.ToString() : "no-pm")} " +
+                              $"mouseDriven={mouseDriven} mouseActive={mouseActive} hover={bodyInHoverZone} select={bodyInSelectZone} " +
+                              $"padOccupied={padOccupied} padApproach={padApproach} devZone={devZone} bodies=[{bodies} ] t={Time.time:F2}");
+                    Wake();
+                }
+                return; // dormant: no hotspot hit-test/dwell, no auto-advance, no video prep, no selector/helper tick
+            }
+
             bool highlightEnabled = zone != InteractionZone.None;
             bool dwellEnabled = zone == InteractionZone.Select;
 
@@ -319,27 +376,38 @@ namespace Kondo.Slideshow
                 bool h;
                 bool de;
                 float settleOverride = -1f;
+                float extHighlight = -1f;
                 if (floorMode)
                 {
                     // Pad i drives hotspot i. Occupied = hovered; occupied AND armed (the user
                     // was seen off the pad since the slide loaded / last fire) = settling toward
-                    // fire, at the tracker's settle duration. Preview keeps the approach
-                    // highlight; the mouse keeps its normal hover/dwell as a dev fallback.
+                    // fire, at the tracker's settle duration. The laterally nearest pad fades
+                    // its highlight up with proximity, starting at the highlight radius — which
+                    // can reach beyond the hover line that gates PreviewIndex, so the fade keys
+                    // off NearestPadIndex; the mouse keeps its normal hover/dwell as a dev fallback.
                     bool occupiedPad = i < floorButtons.Count && floorButtons.IsOccupied(i);
                     bool previewPad = floorButtons.PreviewIndex == i;
                     bool mouseHover = hovered.Contains(hotspot); // skeleton point skipped above
-                    h = occupiedPad || previewPad || (highlightEnabled && mouseHover);
+                    float approach = floorButtons.NearestPadIndex == i
+                        ? floorButtons.HighlightStrength01(i)
+                        : 0f;
+                    bool fadePad = previewPad || approach > 0f;
+                    h = occupiedPad || fadePad || (highlightEnabled && mouseHover);
                     de = (occupiedPad && floorButtons.IsArmed(i) && !debounceClosed)
                          || (mouseHover && dwellEnabled);
                     if (occupiedPad)
                         settleOverride = floorButtons.config.settleSeconds;
+                    extHighlight = occupiedPad ? 1f
+                        : (highlightEnabled && mouseHover) ? -1f // dev mouse keeps its instant preview snap
+                        : fadePad ? approach
+                        : -1f;                                   // other pads: h is false, value unused
                 }
                 else
                 {
                     h = highlightEnabled && hovered.Contains(hotspot);
                     de = dwellEnabled;
                 }
-                if (hotspot.UpdateHover(h, de, requireRelease, dt, settleOverride) && firedHotspot == null)
+                if (hotspot.UpdateHover(h, de, requireRelease, dt, settleOverride, extHighlight) && firedHotspot == null)
                     firedHotspot = hotspot;
 
                 if (hotspot.Dwell01 > bestDwell)
@@ -396,11 +464,31 @@ namespace Kondo.Slideshow
                 if (firedHotspot.action == HotspotAction.ShowOverlay)
                     StartCoroutine(OverlayRoutine(firedHotspot));
                 else
-                    BeginTransition(firedHotspot.Target);
+                    BeginTransition(firedHotspot.Target, firedHotspot);
             }
             else if (autoFired)
             {
                 BeginTransition(currentSlide.AutoAdvanceTarget);
+            }
+            else
+            {
+                // Sleep timer. Engagement is a strict superset of the wake signals, so a frame with
+                // any wake signal refreshes the timer instead of testing it — sleeping straight into
+                // an instant re-wake is unrepresentable. Mouse-driven modes ignore the synthetic
+                // user's always-on body/zone/pointing artifacts (the show could never sleep);
+                // mouse movement is the signal there instead.
+                bool engaged = mouseDriven
+                    ? mouseActive || padOccupied || padApproach // pads incl. digit-key sim
+                    : bodyInHoverZone || bodyInSelectZone || padOccupied || padApproach
+                      || zone != InteractionZone.None // incl. the arrow-key devZone
+                      || hovered.Count > 0
+                      || (hasBody && activeBody.Sample.IsPointing)
+                      || mouseActive;
+                if (engaged)
+                    lastEngagementTime = Time.time;
+                else if (sleepTarget != null && sleepTarget.IsValid && style.sleepTimeoutSeconds > 0f
+                         && Time.time - lastEngagementTime >= style.sleepTimeoutSeconds)
+                    Sleep();
             }
         }
 
@@ -426,6 +514,8 @@ namespace Kondo.Slideshow
 
         bool ShouldSuppressCursor()
         {
+            if (asleep)
+                return true; // no cursor over the screensaver
             if (state == SlideshowState.OverlayShowing)
                 return false;
             if (state != SlideshowState.Idle)
@@ -673,7 +763,63 @@ namespace Kondo.Slideshow
             return autoBackoutEngaged; // outside it, and they were engaged: back out
         }
 
-        void BeginTransition(SlideTransitionTarget target)
+        /// <summary>
+        /// Screensaver presence: any tracked body within the Hover / Select depth zones. Unlike the
+        /// interaction path this must NOT go through ActiveUserId — under the pointing selectors a
+        /// non-pointing visitor never becomes active, but their body should still wake the show.
+        /// Falls back to the dev arrow-key zone when nothing supplies a body, mirroring the zone
+        /// computation in Update.
+        /// </summary>
+        void ScanBodiesForZones(UserPointerManager pm, out bool inHover, out bool inSelect)
+        {
+            inHover = false;
+            inSelect = false;
+            bool anyBody = false;
+            if (pm != null)
+            {
+                foreach (var st in pm.States.Values)
+                {
+                    if (!st.HasBody)
+                        continue;
+                    anyBody = true;
+                    if (st.BodyPosition.z <= pm.maxHoverZ)
+                        inHover = true;
+                    if (st.BodyPosition.z <= pm.maxSelectZ)
+                        inSelect = true;
+                }
+            }
+            if (!anyBody)
+            {
+                inHover = devZone != InteractionZone.None;
+                inSelect = devZone == InteractionZone.Select;
+            }
+        }
+
+        void Wake()
+        {
+            Debug.Log($"[SlideshowController] Wake: '{currentSlide.name}' → '{wakeTarget?.targetSlide?.name}' t={Time.time:F2}");
+            asleep = false;
+            if (wakeTarget == null || !wakeTarget.IsValid || wakeTarget.targetSlide == currentSlide)
+            {
+                EnterIdle(); // misconfigured wake target: at least revive the current slide's interactions
+                return;
+            }
+            BeginTransition(wakeTarget);
+        }
+
+        void Sleep()
+        {
+            Debug.Log($"[SlideshowController] Sleep: '{currentSlide.name}' → '{sleepTarget.targetSlide.name}' after {style.sleepTimeoutSeconds:F0}s idle t={Time.time:F2}");
+            asleep = true;
+            if (sleepTarget.targetSlide == currentSlide)
+            {
+                EnterIdle(); // already on the screensaver: just go dormant
+                return;
+            }
+            BeginTransition(sleepTarget);
+        }
+
+        void BeginTransition(SlideTransitionTarget target, SlideHotspot from = null)
         {
             if (target == null || target.targetSlide == null)
             {
@@ -683,6 +829,7 @@ namespace Kondo.Slideshow
 
             Debug.Log($"[SlideshowController] {target.kind} transition: '{currentSlide.name}' → '{target.targetSlide.name}' t={Time.time:F2}");
             pendingTarget = target;
+            pendingFromHotspot = from;
             activeSelector?.SetVisible(false);
             helperText?.SetVisible(false);
             currentSlide.CancelAutoAdvance();
@@ -739,15 +886,34 @@ namespace Kondo.Slideshow
         }
 
         /// <summary>
+        /// Departing-slide zoom for the fade transitions (crossfade / fade-through-black): when a
+        /// hotspot fired the pending transition, the outgoing slide zooms toward that hotspot's
+        /// hover point exactly like a ShowOverlay — same per-hotspot scale, same style timing.
+        /// Non-hotspot triggers (auto-advance, sleep/wake) have no hover point and fade flat.
+        /// Video transitions never reach this (the clip carries the motion), except via their
+        /// fade-through-black fallback, which is the same fade path and zooms with it. The zoom
+        /// coroutine dies when the outgoing slide is parked; ResetForEntry restores its zoom root.
+        /// </summary>
+        void BeginDepartureZoom()
+        {
+            if (pendingFromHotspot == null || currentSlide == null)
+                return;
+            currentSlide.ZoomTowardWorldPoint(pendingFromHotspot.PointWorld,
+                pendingFromHotspot.OverlayZoomScale, style.overlayZoomSeconds);
+        }
+
+        /// <summary>
         /// Crossfade (cross-dissolve): the incoming slide fades in on top of the outgoing one,
-        /// which stays fully opaque underneath so the midpoint never shows through to the black
-        /// canvas below. No blackout. The outgoing slide is parked once the incoming is fully
-        /// opaque; enter fades then play, matching the other transitions.
+        /// which stays fully opaque underneath (zooming toward the firing hotspot's hover point,
+        /// mirroring ShowOverlay) so the midpoint never shows through to the black canvas below.
+        /// No blackout. The outgoing slide is parked once the incoming is fully opaque; enter
+        /// fades then play, matching the other transitions.
         /// </summary>
         IEnumerator CrossfadeTransition(float duration)
         {
             state = SlideshowState.Crossfading;
             Slide outgoing = currentSlide;
+            BeginDepartureZoom();
 
             // Bring the incoming slide up invisible, guaranteed above the outgoing one (both are
             // active children of slideCanvas during the dissolve, so sibling order decides depth),
@@ -778,6 +944,7 @@ namespace Kondo.Slideshow
         IEnumerator BlackTransitionRoutine(float duration)
         {
             state = SlideshowState.BlackingOut;
+            BeginDepartureZoom();
             yield return FadeAndWait(blackout, 1f, duration * 0.5f);
 
             if (currentSlide != null)
@@ -874,7 +1041,9 @@ namespace Kondo.Slideshow
         void EnterIdle()
         {
             pendingTarget = null;
+            pendingFromHotspot = null;
             state = SlideshowState.Idle;
+            lastEngagementTime = Time.time; // any transition/overlay counts as engagement: full sleep window from here
             if (interactionModel == InteractionModel.FloorButtons && floorButtons != null)
             {
                 // A pad only fires again after the user has been seen OFF it: whoever is still
@@ -890,20 +1059,28 @@ namespace Kondo.Slideshow
             Kondo.UI.BeckonGraphic.SetPointingDown(currentSlide.AutoAdvanceTarget != null);
             idleEnteredTime = Time.time; // start the TimedDebounce window for the new slide
             autoBackoutEngaged = false;  // re-arm the auto-advance back-out latch for the new slide
-            currentSlide.BeginAutoAdvance();
+            if (!asleep)
+                currentSlide.BeginAutoAdvance(); // the screensaver never advances on its own
 
             if (activeSelector != null)
             {
-                if (currentSlide != selectorSlide)
+                if (asleep)
                 {
-                    activeSelector.OnSlideChanged(currentSlide);
-                    selectorSlide = currentSlide;
+                    activeSelector.SetVisible(false); // no selector row over the screensaver
                 }
-                activeSelector.SetVisible(true);
+                else
+                {
+                    if (currentSlide != selectorSlide)
+                    {
+                        activeSelector.OnSlideChanged(currentSlide);
+                        selectorSlide = currentSlide;
+                    }
+                    activeSelector.SetVisible(true);
+                }
             }
 
             // Only coach when there's something to choose.
-            helperText?.SetVisible(currentSlide.Hotspots != null && currentSlide.Hotspots.Count > 0);
+            helperText?.SetVisible(!asleep && currentSlide.Hotspots != null && currentSlide.Hotspots.Count > 0);
         }
     }
 }

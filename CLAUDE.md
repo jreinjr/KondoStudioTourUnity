@@ -58,9 +58,12 @@ they double as repair tools.
 - **`Kondo/Setup UI Prefab Environment`** — points the prefab stage at a design-resolution
   canvas so UI prefabs render correctly when opened.
 - **`Kondo/Enable Floor Buttons`** — adds/wires the `FloorButtonTracker` on the pointing
-  system and switches the `SlideshowController` to the FloorButtons interaction model,
-  without a full rebuild (which would reset on-site tuned values). Dev keys 1-5 simulate
-  standing on a pad when no body is tracked.
+  system and switches `interactionModel` to FloorButtons **on the shared
+  `DefaultInteractionSettings` asset** (project-wide: affects every scene using that asset),
+  without a full rebuild. Dev keys 1-5 simulate standing on a pad when no body is tracked.
+- **`Kondo/Assign Interaction Settings To Scene…`** — assigns a chosen `InteractionSettings`
+  asset to every settings-consuming component in the open scene in one action; how a scene is
+  flipped to an alternate preset (mouse-override debug, recording playback, …).
 - **`Kondo/Add Nuitrack Recording Components`** — adds/replaces the `NuitrackRecorder` +
   `NuitrackRecordingPlayer` on the pointing system of the open scene without a full rebuild
   (which would reset on-site tuned values). Like `Kondo/Add Skeleton Debug Overlay`.
@@ -158,6 +161,33 @@ regardless of trigger.
 - **`SlideshowStyle`** (`Assets/Kondo/Slideshow/Styles/DefaultSlideshowStyle.asset`) is one
   shared ScriptableObject controlling all look + timing. Components apply it in `OnValidate`
   (editor preview) and `Awake` (runtime). Most per-element fields have a local `override*` flag.
+
+## Settings assets (venue + interaction behavior)
+
+All pointing/recording/slideshow-interaction **tunables live on two shared ScriptableObjects**
+in `Assets/Kondo/Settings/`, not on the scene components (which keep only object references):
+
+- **`VenueSettings`** (`DefaultVenueSettings.asset`, `Kondo.Core`) — per-install physical
+  measurements: sensor mount pose + floor calibration, projected-screen geometry/aim trims,
+  and the room-X ↔ screen-X mapping. **One asset per install**; re-measure here when the
+  hardware moves.
+- **`InteractionSettings`** (`DefaultInteractionSettings.asset`, `Kondo.Core`) — behavior:
+  pointing/input/cursor/active-user modes, all solver config blocks, depth zones, cursor
+  lifecycle, floor-button geometry, Nuitrack/CSV recording toggles + playback file, debug
+  toggles, and the slideshow's `interactionModel`/`hotspotMode`/wake triggers. Make alternate
+  presets (mouse-override debug, recording playback, …) by **duplicating the default asset**
+  and switching a scene to it via `Kondo/Assign Interaction Settings To Scene…`.
+
+Unlike `SlideshowStyle` there is no apply/copy step: components expose **same-named forwarding
+properties** that read the asset live (with code-default fallbacks when unassigned), so asset
+edits take effect immediately, including in Play mode — and Play-mode edits to the assets
+**persist** after exiting Play (useful for on-site tuning, surprising if you expected scratch
+edits). `UserPointerManager` detects a whole-asset swap at runtime and rebuilds its solvers.
+The builders wire the assets via `KondoSceneBuilder.EnsureVenueSettings()` /
+`EnsureInteractionSettings()` (create-once, never overwrite), so scene rebuilds can no longer
+reset tuned values. Scene-specific data stays on the components: the controller's
+`startSlidePrefab` and `sleepTarget`/`wakeTarget` reference in-scene slides and cannot move to
+an asset.
 
 ## Conventions & non-obvious gotchas
 

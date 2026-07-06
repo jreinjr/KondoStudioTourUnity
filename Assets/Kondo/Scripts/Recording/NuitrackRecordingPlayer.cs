@@ -27,15 +27,13 @@ namespace Kondo.Recording
         [Header("References")]
         public SensorPoseCalibrator calibrator;
 
-        [Header("Playback")]
-        [Tooltip("Recording to play: an absolute path, or a filename/relative path resolved against persistentDataPath/NuitrackRecordings.")]
-        public string filePath;
+        [Header("Settings")]
+        [Tooltip("Project-wide interaction behavior; the playback file/toggles live in its Nuitrack Recording (playback) block.")]
+        public InteractionSettings settings;
 
-        [Tooltip("Load and play the recording as soon as the scene starts.")]
-        public bool playOnStart = true;
-
-        [Tooltip("Restart from the beginning when the recording ends (otherwise playback stops and the users leave).")]
-        public bool loop = false;
+        public string filePath => settings != null ? settings.recordingFilePath : null;
+        public bool playOnStart => settings != null && settings.recordingPlayOnStart;
+        public bool loop => settings != null && settings.recordingLoop;
 
         public bool IsLoaded => data != null;
         public bool IsPlaying { get; private set; }

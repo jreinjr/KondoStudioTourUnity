@@ -21,34 +21,19 @@ namespace Kondo.Core
             Recording,
         }
 
-        [Header("Manual Pose (used when Override Pose is on, or as a fallback)")]
-        [Tooltip("Ignore the floor plane and use the manual values below. Use when the floor estimate is unavailable or untrusted.")]
-        public bool overridePose = false;
+        [Header("Settings")]
+        [Tooltip("Per-install venue measurements (sensor pose + floor calibration). All tunables live on this shared asset.")]
+        public VenueSettings venue;
 
-        [Tooltip("Sensor lens height above the floor, meters (10 ft ≈ 3.05).")]
-        [Min(0.2f)] public float mountHeightMeters = 3.05f;
-
-        [Tooltip("Downward tilt of the sensor from horizontal, degrees.")]
-        [Range(0f, 89f)] public float tiltDownDegrees = 30f;
-
-        [Tooltip("Roll of the sensor around its view axis, degrees.")]
-        [Range(-45f, 45f)] public float rollDegrees = 0f;
-
-        [Header("Floor Auto-Calibration")]
-        [Tooltip("Seconds of floor samples to collect before freezing the pose.")]
-        [Min(0.5f)] public float warmupSeconds = 3f;
-
-        [Tooltip("If no usable pose exists after this long, fall back to the manual values (a warning shows in the debug overlay).")]
-        [Min(1f)] public float floorTimeoutSeconds = 10f;
-
-        [Tooltip("Reject floor samples whose height differs from the running median by more than this (meters).")]
-        [Min(0.01f)] public float outlierHeightMeters = 0.3f;
-
-        [Tooltip("Reject floor samples whose normal differs from the running mean by more than this (degrees).")]
-        [Min(0.1f)] public float outlierAngleDegrees = 5f;
-
-        [Tooltip("Minimum accepted samples required before the pose snapshot is taken.")]
-        [Min(1)] public int minSamples = 20;
+        public bool overridePose => venue != null && venue.overridePose;
+        public float mountHeightMeters => venue != null ? venue.mountHeightMeters : 3.05f;
+        public float tiltDownDegrees => venue != null ? venue.tiltDownDegrees : 30f;
+        public float rollDegrees => venue != null ? venue.rollDegrees : 0f;
+        public float warmupSeconds => venue != null ? venue.warmupSeconds : 3f;
+        public float floorTimeoutSeconds => venue != null ? venue.floorTimeoutSeconds : 10f;
+        public float outlierHeightMeters => venue != null ? venue.outlierHeightMeters : 0.3f;
+        public float outlierAngleDegrees => venue != null ? venue.outlierAngleDegrees : 5f;
+        public int minSamples => venue != null ? venue.minSamples : 20;
 
         /// <summary>Maps sensor-space points (Nuitrack joint positions, meters) into room space.</summary>
         public Matrix4x4 RoomFromSensor { get; private set; } = Matrix4x4.identity;
@@ -84,6 +69,12 @@ namespace Kondo.Core
                         return $"Calibrating from floor… {SampleCount}/{minSamples} samples, {elapsed:F1}s";
                 }
             }
+        }
+
+        void Awake()
+        {
+            if (venue == null)
+                Debug.LogWarning("[SensorPoseCalibrator] No VenueSettings asset assigned — using built-in defaults.", this);
         }
 
         void Update()

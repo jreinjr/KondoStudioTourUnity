@@ -28,14 +28,13 @@ namespace Kondo.Debugging
         [Header("References")]
         public UserPointerManager pointerManager;
 
-        [Header("Recording")]
-        [Tooltip("Start a recording as soon as the scene starts.")]
-        public bool recordOnStart = false;
+        [Header("Settings")]
+        [Tooltip("Project-wide interaction behavior; the CSV recorder toggles live in its Aim CSV Recorder block.")]
+        public Kondo.Core.InteractionSettings settings;
 
-        [Tooltip("Toggle recording with F2 at runtime.")]
-        public bool hotkeyEnabled = true;
-
-        [Min(0.1f)] public float flushIntervalSeconds = 1f;
+        public bool recordOnStart => settings != null && settings.aimCsvRecordOnStart;
+        public bool hotkeyEnabled => settings == null || settings.aimCsvHotkeyEnabled;
+        public float flushIntervalSeconds => settings != null ? settings.aimCsvFlushIntervalSeconds : 1f;
 
         public bool IsRecording => writer != null;
 

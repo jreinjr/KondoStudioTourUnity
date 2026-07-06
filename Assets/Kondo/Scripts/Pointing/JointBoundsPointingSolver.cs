@@ -73,7 +73,8 @@ namespace Kondo.Pointing
                 HasBody = false;
                 extentFilter.Reset();
                 hasLastRawExtent = false;
-                return horizontal.ToHorizontalSample(false, BodyPosition, frame.HoverZ, frame.SelectZ);
+                return horizontal.ToHorizontalSample(false, BodyPosition, frame.HoverZ, frame.SelectZ,
+                                                     frame.RoomXAtLeftEdge, frame.RoomXAtRightEdge);
             }
 
             var rawExtent = new Vector2(minX, maxX);
@@ -97,7 +98,8 @@ namespace Kondo.Pointing
             BodyPosition = new Vector3(centerX, y, z);
             HasBody = true;
 
-            return horizontal.ToHorizontalSample(true, BodyPosition, frame.HoverZ, frame.SelectZ);
+            return horizontal.ToHorizontalSample(true, BodyPosition, frame.HoverZ, frame.SelectZ,
+                                                 frame.RoomXAtLeftEdge, frame.RoomXAtRightEdge);
         }
     }
 }

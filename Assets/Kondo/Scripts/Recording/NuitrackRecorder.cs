@@ -36,14 +36,13 @@ namespace Kondo.Recording
         [Tooltip("Optional guard: recording is refused while the manager is driven by a recording (never record a replay).")]
         public UserPointerManager pointerManager;
 
-        [Header("Recording")]
-        [Tooltip("Start a recording as soon as the scene starts.")]
-        public bool recordOnStart = false;
+        [Header("Settings")]
+        [Tooltip("Project-wide interaction behavior; the recorder toggles live in its Nuitrack Recording (record) block.")]
+        public InteractionSettings settings;
 
-        [Tooltip("Toggle recording with F3 at runtime.")]
-        public bool hotkeyEnabled = true;
-
-        [Min(0.1f)] public float flushIntervalSeconds = 1f;
+        public bool recordOnStart => settings != null && settings.nuitrackRecordOnStart;
+        public bool hotkeyEnabled => settings == null || settings.nuitrackRecordHotkeyEnabled;
+        public float flushIntervalSeconds => settings != null ? settings.nuitrackRecordFlushIntervalSeconds : 1f;
 
         public bool IsRecording => writer != null;
 

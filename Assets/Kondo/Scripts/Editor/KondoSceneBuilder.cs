@@ -23,6 +23,34 @@ namespace Kondo.EditorTools
         const string CursorPrefabPath = "Assets/Kondo/Prefabs/PointerCursor.prefab";
         const string AnimatedCursorPrefabPath = "Assets/Kondo/Prefabs/PointerCursorAnimated.prefab";
         const string BeckonGraphicPrefabPath = "Assets/Kondo/Prefabs/BeckonGraphic.prefab";
+        const string VenueSettingsPath = "Assets/Kondo/Settings/DefaultVenueSettings.asset";
+        const string InteractionSettingsPath = "Assets/Kondo/Settings/DefaultInteractionSettings.asset";
+
+        /// <summary>Load (or create once) the default per-install venue-measurements asset. Never overwrites an existing asset, so on-site tuning survives rebuilds.</summary>
+        public static VenueSettings EnsureVenueSettings()
+        {
+            var venue = AssetDatabase.LoadAssetAtPath<VenueSettings>(VenueSettingsPath);
+            if (venue != null)
+                return venue;
+            EnsureFolder("Assets/Kondo", "Settings");
+            venue = ScriptableObject.CreateInstance<VenueSettings>();
+            AssetDatabase.CreateAsset(venue, VenueSettingsPath);
+            AssetDatabase.SaveAssets();
+            return venue;
+        }
+
+        /// <summary>Load (or create once) the default project-wide interaction-behavior asset. Never overwrites an existing asset, so on-site tuning survives rebuilds.</summary>
+        public static InteractionSettings EnsureInteractionSettings()
+        {
+            var settings = AssetDatabase.LoadAssetAtPath<InteractionSettings>(InteractionSettingsPath);
+            if (settings != null)
+                return settings;
+            EnsureFolder("Assets/Kondo", "Settings");
+            settings = ScriptableObject.CreateInstance<InteractionSettings>();
+            AssetDatabase.CreateAsset(settings, InteractionSettingsPath);
+            AssetDatabase.SaveAssets();
+            return settings;
+        }
 
         [MenuItem("Kondo/Build Studio Tour Scene")]
         public static void Build()
@@ -321,31 +349,42 @@ namespace Kondo.EditorTools
             var nuitrackRecorder = go.AddComponent<Kondo.Recording.NuitrackRecorder>();
             var recordingPlayer = go.AddComponent<Kondo.Recording.NuitrackRecordingPlayer>();
 
+            // All tunables live on the shared settings assets (never overwritten by a rebuild),
+            // so a rebuild only re-wires references and cannot reset on-site tuned values.
+            VenueSettings venue = EnsureVenueSettings();
+            InteractionSettings settings = EnsureInteractionSettings();
+
+            calibrator.venue = venue;
+
             screen.calibrator = calibrator;
+            screen.venue = venue;
 
             manager.calibrator = calibrator;
             manager.screen = screen;
             manager.cursorCanvas = cursorCanvas;
             manager.cursorPrefab = cursorPrefab;
             manager.animatedCursorPrefab = animatedCursorPrefab;
-            manager.cursorMode = PointerCursorMode.Classic; // classic by default; switch to Animated to use the Animator-driven cursor
-            manager.activeUserMode = ActiveUserMode.SingleUser;
+            manager.settings = settings;
+            manager.venue = venue;
 
-            // Floor-button pads keep their serialized defaults (tuned on-site, like the manager's Z lines).
             floorButtons.pointerManager = manager;
+            floorButtons.settings = settings;
 
             debug.calibrator = calibrator;
             debug.screen = screen;
             debug.pointerManager = manager;
             debug.statsText = statsText;
+            debug.settings = settings;
 
             recorder.pointerManager = manager;
+            recorder.settings = settings;
 
             nuitrackRecorder.calibrator = calibrator;
             nuitrackRecorder.pointerManager = manager;
+            nuitrackRecorder.settings = settings;
 
             recordingPlayer.calibrator = calibrator;
-            recordingPlayer.playOnStart = false; // scene default is the live kiosk; enable per test session
+            recordingPlayer.settings = settings;
             manager.recordingPlayer = recordingPlayer;
 
             BuildSkeletonOverlay(debugCanvas, calibrator, screen, manager);
@@ -394,18 +433,95 @@ namespace Kondo.EditorTools
                 return;
             }
 
+            InteractionSettings settings = EnsureInteractionSettings();
+
             var tracker = Object.FindFirstObjectByType<FloorButtonTracker>();
             if (tracker == null)
                 tracker = manager.gameObject.AddComponent<FloorButtonTracker>();
             tracker.pointerManager = manager;
+            tracker.settings = settings;
 
             controller.floorButtons = tracker;
-            controller.interactionModel = Kondo.Slideshow.InteractionModel.FloorButtons;
+            if (controller.settings == null)
+                controller.settings = settings;
+
+            // The interaction model lives on the shared settings asset now: this switch is
+            // PROJECT-WIDE (every scene pointing at this asset), not per-scene.
+            Undo.RecordObject(controller.settings, "Switch to FloorButtons interaction model");
+            controller.settings.interactionModel = Kondo.Slideshow.InteractionModel.FloorButtons;
+            EditorUtility.SetDirty(controller.settings);
+            AssetDatabase.SaveAssetIfDirty(controller.settings);
 
             EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
-            Debug.Log("[KondoSceneBuilder] FloorButtonTracker wired and the slideshow switched to the FloorButtons model. " +
-                      "Tune the pad layout on the tracker (pads follow the Select Z line and the horizontal-pointing X calibration by default). " +
+            Debug.Log($"[KondoSceneBuilder] FloorButtonTracker wired and '{controller.settings.name}' switched to the FloorButtons model " +
+                      "(project-wide: affects every scene using that interaction settings asset). " +
+                      "Tune the pad layout in the asset's Floor Buttons block (pads follow the Select Z line and the venue's room-X calibration by default). " +
                       "Dev keys 1-5 simulate standing on a pad when no body is tracked.");
+        }
+
+        /// <summary>
+        /// Wire the screensaver sleep/wake targets on the slideshow controller of the open scene and
+        /// point the start slide at the screensaver, so the kiosk boots asleep — without a full
+        /// rebuild (which would reset on-site tuned values, same rationale as Enable Floor Buttons).
+        /// Idempotent: only fills empty targets, so re-running never overwrites tuned transition
+        /// kinds/durations. Expects an in-scene Slide instance whose name starts with "Screensaver".
+        /// </summary>
+        [MenuItem("Kondo/Enable Screensaver")]
+        public static void EnableScreensaver()
+        {
+            var controller = Object.FindFirstObjectByType<Kondo.Slideshow.SlideshowController>();
+            if (controller == null)
+            {
+                Debug.LogError("[KondoSceneBuilder] Could not find the slideshow controller in the open scene. " +
+                               "Open the studio tour scene first (or run 'Build Studio Tour Scene' for a fresh one).");
+                return;
+            }
+
+            Kondo.Slideshow.Slide screensaver = null;
+            foreach (var slide in Object.FindObjectsByType<Kondo.Slideshow.Slide>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (slide.name.StartsWith("Screensaver"))
+                {
+                    screensaver = slide;
+                    break;
+                }
+            }
+            if (screensaver == null)
+            {
+                Debug.LogError("[KondoSceneBuilder] No in-scene Slide named 'Screensaver…' found. Create one via 'Kondo/New Slide Prefab' " +
+                               "(background kind VideoLoop, no hotspots, no auto-advance), drop an instance named 'Screensaver' into the scene, and re-run.");
+                return;
+            }
+
+            // Capture before re-pointing the start slide: waking defaults to wherever the show used to start.
+            Kondo.Slideshow.Slide previousStart = controller.startSlidePrefab;
+
+            controller.sleepTarget ??= new Kondo.Slideshow.SlideTransitionTarget();
+            if (controller.sleepTarget.targetSlide == null)
+            {
+                controller.sleepTarget.targetSlide = screensaver;
+                controller.sleepTarget.kind = Kondo.Slideshow.TransitionKind.Crossfade;
+            }
+            controller.wakeTarget ??= new Kondo.Slideshow.SlideTransitionTarget();
+            if (controller.wakeTarget.targetSlide == null)
+            {
+                if (previousStart != null && previousStart != screensaver)
+                {
+                    controller.wakeTarget.targetSlide = previousStart;
+                    controller.wakeTarget.kind = Kondo.Slideshow.TransitionKind.Crossfade;
+                }
+                else
+                {
+                    Debug.LogWarning("[KondoSceneBuilder] Could not infer a wake target (the start slide is missing or already the screensaver) — " +
+                                     "assign the controller's wakeTarget slide manually.", controller);
+                }
+            }
+            controller.startSlidePrefab = screensaver; // the controller infers boot-asleep from this
+
+            EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
+            Debug.Log($"[KondoSceneBuilder] Screensaver wired: boots asleep on '{screensaver.name}', wakes to " +
+                      $"'{(controller.wakeTarget.targetSlide != null ? controller.wakeTarget.targetSlide.name : "<unassigned>")}'. " +
+                      "The inactivity timeout (sleepTimeoutSeconds) lives on the slideshow style asset; the wake triggers are toggles on the interaction settings asset.");
         }
 
         static void BuildSkeletonOverlay(RectTransform debugCanvas, SensorPoseCalibrator calibrator, ProjectionScreen screen, UserPointerManager manager)
@@ -437,6 +553,56 @@ namespace Kondo.EditorTools
             }
             if (!AssetDatabase.IsValidFolder($"{parent}/{child}"))
                 AssetDatabase.CreateFolder(parent, child);
+        }
+    }
+
+    /// <summary>
+    /// Points every settings-consuming component in the open scene at a chosen
+    /// <see cref="InteractionSettings"/> asset in one action — how a scene is flipped to an
+    /// alternate preset (mouse-override debug, recording playback, …) without dragging the
+    /// asset onto each component individually.
+    /// </summary>
+    public class AssignInteractionSettingsWizard : ScriptableWizard
+    {
+        public InteractionSettings settings;
+
+        [MenuItem("Kondo/Assign Interaction Settings To Scene…")]
+        static void Open()
+        {
+            var wizard = DisplayWizard<AssignInteractionSettingsWizard>("Assign Interaction Settings", "Assign");
+            wizard.settings = KondoSceneBuilder.EnsureInteractionSettings();
+        }
+
+        void OnWizardCreate()
+        {
+            if (settings == null)
+            {
+                Debug.LogError("[KondoSceneBuilder] No InteractionSettings asset chosen — nothing assigned.");
+                return;
+            }
+
+            int count = 0;
+            void Assign<T>(System.Action<T> setter) where T : Component
+            {
+                foreach (T component in Object.FindObjectsByType<T>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                {
+                    Undo.RecordObject(component, "Assign interaction settings");
+                    setter(component);
+                    EditorUtility.SetDirty(component);
+                    count++;
+                }
+            }
+
+            Assign<UserPointerManager>(c => c.settings = settings);
+            Assign<FloorButtonTracker>(c => c.settings = settings);
+            Assign<DebugVisualizer>(c => c.settings = settings);
+            Assign<AimCsvRecorder>(c => c.settings = settings);
+            Assign<Kondo.Recording.NuitrackRecorder>(c => c.settings = settings);
+            Assign<Kondo.Recording.NuitrackRecordingPlayer>(c => c.settings = settings);
+            Assign<Kondo.Slideshow.SlideshowController>(c => c.settings = settings);
+
+            EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
+            Debug.Log($"[KondoSceneBuilder] '{settings.name}' assigned to {count} component(s) in the open scene.");
         }
     }
 }

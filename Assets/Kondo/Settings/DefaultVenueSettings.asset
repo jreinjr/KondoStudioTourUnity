@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 64f1b2f834ab61d0b6689b4984b73257, type: 3}
+  m_Name: DefaultVenueSettings
+  m_EditorClassIdentifier: Assembly-CSharp::Kondo.Core.VenueSettings
+  overridePose: 0
+  mountHeightMeters: 3.05
+  tiltDownDegrees: 30
+  rollDegrees: 0
+  warmupSeconds: 0.5
+  floorTimeoutSeconds: 1
+  outlierHeightMeters: 0.3
+  outlierAngleDegrees: 5
+  minSamples: 1
+  screenWidthMeters: 4
+  screenHeightMeters: 2.25
+  screenTopBelowSensorMeters: 0.3
+  screenLateralOffsetMeters: 0
+  wallZOffsetMeters: -0.05
+  screenFlipX: 1
+  aimGain: {x: 1.4, y: 1.6}
+  aimOffset: {x: 0, y: 0}
+  edgeMargin: 0.05
+  minTowardWall: 0.05
+  roomXAtLeftEdgeMeters: -1.5
+  roomXAtRightEdgeMeters: 1.5

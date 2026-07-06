@@ -22,26 +22,33 @@ namespace Kondo.Debugging
         public UserPointerManager pointerManager;
         public Text statsText;
 
-        [Header("Scene Gizmos")]
-        public bool drawSensorPose = true;
-        public bool drawScreenRect = true;
-        public bool drawFloorGrid = true;
-        public bool drawSkeletons = true;
-        public bool drawRays = true;
+        [Header("Settings")]
+        [Tooltip("Project-wide interaction behavior; the gizmo/overlay toggles live in its Debug Visualizer block.")]
+        public Kondo.Core.InteractionSettings settings;
 
-        [Header("Stats Overlay")]
-        public bool showStatsOverlay = true;
-        [Tooltip("Toggle the overlay with F1 at runtime.")]
-        public bool statsHotkeyEnabled = true;
+        public bool drawSensorPose => settings == null || settings.drawSensorPose;
+        public bool drawScreenRect => settings == null || settings.drawScreenRect;
+        public bool drawFloorGrid => settings == null || settings.drawFloorGrid;
+        public bool drawSkeletons => settings == null || settings.drawSkeletons;
+        public bool drawRays => settings == null || settings.drawRays;
+        public bool statsHotkeyEnabled => settings == null || settings.statsHotkeyEnabled;
+
+        /// <summary>Runtime overlay visibility, seeded from the settings asset and toggled by F1 — a hotkey press must never dirty the shared asset.</summary>
+        [System.NonSerialized] bool statsOverlayVisible = true;
 
         readonly StringBuilder sb = new StringBuilder(1024);
         float fpsSmoothed;
+
+        void Awake()
+        {
+            statsOverlayVisible = settings == null || settings.showStatsOverlay;
+        }
 
         void Update()
         {
 #if ENABLE_INPUT_SYSTEM
             if (statsHotkeyEnabled && Keyboard.current != null && Keyboard.current.f1Key.wasPressedThisFrame)
-                showStatsOverlay = !showStatsOverlay;
+                statsOverlayVisible = !statsOverlayVisible;
 #endif
             float dt = Time.unscaledDeltaTime;
             if (dt > 0f)
@@ -51,9 +58,9 @@ namespace Kondo.Debugging
                 return;
 
             bool warning = calibrator != null && calibrator.Source == SensorPoseCalibrator.PoseSource.ManualFallback;
-            statsText.enabled = showStatsOverlay || warning;
+            statsText.enabled = statsOverlayVisible || warning;
             if (statsText.enabled)
-                statsText.text = BuildStats(warningOnly: warning && !showStatsOverlay);
+                statsText.text = BuildStats(warningOnly: warning && !statsOverlayVisible);
         }
 
         string BuildStats(bool warningOnly)

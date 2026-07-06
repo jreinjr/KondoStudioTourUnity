@@ -436,6 +436,8 @@ MonoBehaviour:
   overrideTiming: 0
   delaySeconds: 0.4
   fadeSeconds: 0.6
+  autoFadeOut: 0
+  autoFadeOutSeconds: 10
   player: {fileID: 7082099925736056708}
   display: {fileID: 5724950173993679092}
   videoPath: Takahiro at wheel.mp4
@@ -592,11 +594,11 @@ MonoBehaviour:
   backgroundVideoDisplay: {fileID: 8763422658876052054}
   backgroundPlayer: {fileID: 4446620890810354612}
   backgroundVideoPath: Takahiro at wheel_unsquare.mp4
-  autoAdvance: 0
-  autoAdvanceMode: 0
+  autoAdvance: 1
+  autoAdvanceMode: 1
   autoAdvanceTarget:
     targetSlide: {fileID: 0}
-    kind: 0
+    kind: 1
     transitionVideoPath: 
     overrideFadeDuration: 0
     fadeThroughBlackSecondsOverride: 1
@@ -621,7 +623,7 @@ Canvas:
   m_OverridePixelPerfect: 0
   m_SortingBucketNormalizedSize: 0
   m_VertexColorAlwaysGammaSpace: 0
-  m_AdditionalShaderChannelsFlag: 0
+  m_AdditionalShaderChannelsFlag: 25
   m_UpdateRectTransformForStandalone: 0
   m_SortingLayerID: 0
   m_SortingOrder: 0
@@ -1086,6 +1088,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: Placeholder (1)
       objectReference: {fileID: 0}
+    - target: {fileID: 2587417517228732876, guid: f60a8fb6ebb9a604199fe4b724f873aa, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 2881893448296422795, guid: f60a8fb6ebb9a604199fe4b724f873aa, type: 3}
       propertyPath: m_Type
       value: 0
@@ -1220,6 +1226,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: Placeholder (3)
       objectReference: {fileID: 0}
+    - target: {fileID: 2587417517228732876, guid: f60a8fb6ebb9a604199fe4b724f873aa, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 2881893448296422795, guid: f60a8fb6ebb9a604199fe4b724f873aa, type: 3}
       propertyPath: m_Type
       value: 0
@@ -1353,6 +1363,10 @@ PrefabInstance:
     - target: {fileID: 2587417517228732876, guid: f60a8fb6ebb9a604199fe4b724f873aa, type: 3}
       propertyPath: m_Name
       value: Hotspot_Wheel
+      objectReference: {fileID: 0}
+    - target: {fileID: 2587417517228732876, guid: f60a8fb6ebb9a604199fe4b724f873aa, type: 3}
+      propertyPath: m_IsActive
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 2881893448296422795, guid: f60a8fb6ebb9a604199fe4b724f873aa, type: 3}
       propertyPath: m_Type
@@ -1500,6 +1514,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: Placeholder (2)
       objectReference: {fileID: 0}
+    - target: {fileID: 2587417517228732876, guid: f60a8fb6ebb9a604199fe4b724f873aa, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 2881893448296422795, guid: f60a8fb6ebb9a604199fe4b724f873aa, type: 3}
       propertyPath: m_Type
       value: 0
@@ -1633,6 +1651,10 @@ PrefabInstance:
     - target: {fileID: 2587417517228732876, guid: f60a8fb6ebb9a604199fe4b724f873aa, type: 3}
       propertyPath: m_Name
       value: Placeholder
+      objectReference: {fileID: 0}
+    - target: {fileID: 2587417517228732876, guid: f60a8fb6ebb9a604199fe4b724f873aa, type: 3}
+      propertyPath: m_IsActive
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 2881893448296422795, guid: f60a8fb6ebb9a604199fe4b724f873aa, type: 3}
       propertyPath: m_Type

@@ -17,12 +17,16 @@ namespace Kondo.Slideshow
 
         readonly List<Vector2> points = new List<Vector2>();
         Vector2 lastMousePos;
+        bool mouseBaselined;
         float lastMouseMoveTime = float.NegativeInfinity;
 
         public IReadOnlyList<Vector2> ScreenPoints => points;
 
         /// <summary>Index of the active Nuitrack user's entry in ScreenPoints, or -1 when absent.</summary>
         public int SkeletonPointIndex { get; private set; } = -1;
+
+        /// <summary>The mouse has moved within the style's active window (kiosk mice park, so this is dev-only in practice). The screensaver reads it as an engagement/wake signal.</summary>
+        public bool MouseRecentlyActive => Time.time - lastMouseMoveTime < (style != null ? style.mouseActiveSeconds : 4f);
 
         void Update()
         {
@@ -34,8 +38,20 @@ namespace Kondo.Slideshow
             {
                 Vector2 pos = mouse.position.ReadValue();
                 float threshold = style != null ? style.mouseMoveThresholdPixels : 2f;
-                if ((pos - lastMousePos).sqrMagnitude > threshold * threshold)
+                if (!mouseBaselined)
                 {
+                    // Startup snaps are not movement: the device state reads a zeroed (0,0) until
+                    // the OS cursor syncs on focus, so ignore that placeholder and require a real
+                    // position to hold still for one frame before deltas count as movement — a
+                    // phantom "move" here would wake the screensaver at boot.
+                    mouseBaselined = pos != Vector2.zero &&
+                                     (pos - lastMousePos).sqrMagnitude <= threshold * threshold;
+                    lastMousePos = pos;
+                }
+                else if ((pos - lastMousePos).sqrMagnitude > threshold * threshold)
+                {
+                    if (!MouseRecentlyActive)
+                        Debug.Log($"[SlideshowPointerProvider] Mouse active: {lastMousePos} → {pos} t={Time.time:F2}");
                     lastMouseMoveTime = Time.time;
                     lastMousePos = pos;
                 }

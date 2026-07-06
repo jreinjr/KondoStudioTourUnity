@@ -81,7 +81,7 @@ namespace Kondo.Slideshow
         [Min(0f)] public float overlayDurationSeconds = 6f;
         [Tooltip("Minimum time an overlay or auto-advance slide stays up before a step-back can cancel/advance it. The timed hold still runs to completion on its own; only the back-out early-exit is suppressed for this long.")]
         [Min(0f)] public float backoutMinSeconds = 5f;
-        [Tooltip("Scale the slide content zooms to while an overlay is showing (1.1 = 10%).")]
+        [Tooltip("Scale the slide content zooms to while an overlay is showing (1.1 = 10%). Also the departing slide's zoom toward the firing hotspot on Crossfade/FadeThroughBlack transitions.")]
         [Min(1f)] public float overlayZoomScale = 1.1f;
         [Min(0.01f)] public float overlayZoomSeconds = 0.6f;
         [Tooltip("Fade for the hotspots disappearing/reappearing around an overlay.")]
@@ -99,6 +99,10 @@ namespace Kondo.Slideshow
         [Min(0.05f)] public float crossfadeSeconds = 1f;
         [Tooltip("How long to wait for a video (transition or slide background) before giving up.")]
         [Min(0.5f)] public float videoPrepTimeoutSeconds = 3f;
+
+        [Header("Screensaver")]
+        [Tooltip("Seconds of no engagement (no body in the zones, no pad activity, no pointing or hotspot hover, no recent mouse) before the show sleeps to the screensaver slide. 0 disables sleeping.")]
+        [Min(0f)] public float sleepTimeoutSeconds = 30f;
 
         [Header("Input")]
         [Tooltip("The mouse only counts as a hover source for this long after it last moved (kiosk mice park).")]

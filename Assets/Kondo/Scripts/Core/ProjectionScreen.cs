@@ -13,37 +13,26 @@ namespace Kondo.Core
         [Header("References")]
         public SensorPoseCalibrator calibrator;
 
-        [Header("Physical Screen (meters, measured on site)")]
-        [Tooltip("Width of the projected image.")]
-        [Min(0.1f)] public float screenWidthMeters = 4f;
+        [Header("Settings")]
+        [Tooltip("Per-install venue measurements (screen geometry + aim trims). All tunables live on this shared asset.")]
+        public VenueSettings venue;
 
-        [Tooltip("Height of the projected image.")]
-        [Min(0.1f)] public float screenHeightMeters = 2.25f;
+        public float screenWidthMeters => venue != null ? venue.screenWidthMeters : 4f;
+        public float screenHeightMeters => venue != null ? venue.screenHeightMeters : 2.25f;
+        public float screenTopBelowSensorMeters => venue != null ? venue.screenTopBelowSensorMeters : 0.3f;
+        public float screenLateralOffsetMeters => venue != null ? venue.screenLateralOffsetMeters : 0f;
+        public float wallZOffsetMeters => venue != null ? venue.wallZOffsetMeters : -0.05f;
+        public bool flipX => venue == null || venue.screenFlipX;
+        public Vector2 aimGain => venue != null ? venue.aimGain : new Vector2(1.4f, 1.6f);
+        public Vector2 aimOffset => venue != null ? venue.aimOffset : Vector2.zero;
+        public float edgeMargin => venue != null ? venue.edgeMargin : 0.05f;
+        public float minTowardWall => venue != null ? venue.minTowardWall : 0.05f;
 
-        [Tooltip("Vertical distance from the sensor lens down to the TOP edge of the projected image.")]
-        public float screenTopBelowSensorMeters = 0.3f;
-
-        [Tooltip("Horizontal offset of the screen center relative to the sensor (positive = +X in room space). 0 when the sensor is centered above the image.")]
-        public float screenLateralOffsetMeters = 0f;
-
-        [Tooltip("Z of the wall/projection plane in room space. Negative = the wall surface is slightly behind the sensor lens.")]
-        public float wallZOffsetMeters = -0.05f;
-
-        [Header("Aim Trims (artistic control)")]
-        [Tooltip("Mirror the horizontal axis. Flip this if pointing left moves the cursor right.")]
-        public bool flipX = true;
-
-        [Tooltip("Aim amplification around the screen center. >1 lets users reach the edges without fully extending their arm. Vertical range is usually smaller, so Y gain is typically higher.")]
-        public Vector2 aimGain = new Vector2(1.4f, 1.6f);
-
-        [Tooltip("Aim bias in normalized screen units, applied before gain (e.g. raise Y if everyone systematically aims low).")]
-        public Vector2 aimOffset = Vector2.zero;
-
-        [Tooltip("How far past the screen edge (normalized) a hit may land and still count as on-screen; the cursor 'pins' to the edge instead of vanishing.")]
-        [Range(0f, 0.5f)] public float edgeMargin = 0.05f;
-
-        [Tooltip("Minimum component of the aim direction toward the wall; rays flatter than this produce no hit.")]
-        [Range(0.01f, 0.5f)] public float minTowardWall = 0.05f;
+        void Awake()
+        {
+            if (venue == null)
+                Debug.LogWarning("[ProjectionScreen] No VenueSettings asset assigned — using built-in defaults.", this);
+        }
 
         public float SensorHeight
         {

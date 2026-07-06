@@ -68,9 +68,10 @@ MonoBehaviour:
   fadeThroughBlackSeconds: 1
   crossfadeSeconds: 1
   videoPrepTimeoutSeconds: 3
+  sleepTimeoutSeconds: 30
   mouseActiveSeconds: 4
   mouseMoveThresholdPixels: 2
-  rowBottomMarginDesign: 40
+  rowBottomMarginDesign: 0
   rowLabelSpacingDesign: 32
   navHotspotWidth: 480
   rowFont: {fileID: 11400000, guid: f69ead424b06a644c9ad9f8adb6cd45a, type: 2}
