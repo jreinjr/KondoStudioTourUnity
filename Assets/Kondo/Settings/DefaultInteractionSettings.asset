@@ -18,8 +18,8 @@ MonoBehaviour:
   activeUserMode: 1
   horizontalPointing:
     flipX: 1
-    hoverLineV01: 0.2
-    selectLineV01: 0.25
+    hoverLineV01: 0
+    selectLineV01: 1
     extentFilter:
       minCutoff: 1
       beta: 0.3
@@ -74,7 +74,7 @@ MonoBehaviour:
     restBlendSeconds: 0.05
   closestDepthStealMarginMeters: 0.25
   closestMinHoldSeconds: 1
-  maxHoverZ: 2.85
+  maxHoverZ: 3
   maxSelectZ: 2.2
   overrideBackoutZ: 1
   maxBackoutZOverride: 2.7
@@ -126,7 +126,7 @@ MonoBehaviour:
   aimCsvRecordOnStart: 0
   aimCsvHotkeyEnabled: 1
   aimCsvFlushIntervalSeconds: 1
-  interactionModel: 1
+  interactionModel: 0
   hotspotMode: 1
   wakeOnHoverZone: 1
   wakeOnSelectZone: 0
