@@ -26,8 +26,10 @@ namespace Kondo.Slideshow
         [Header("Hotspot Type")]
         [Tooltip("Unchecked = Navigation (moves the tour to another slide); checked = Investigation " +
                  "(a closer look, typically an in-slide overlay). This tag drives the bottom-row label " +
-                 "prefab used for this option and is reported to the cursor (e.g. to switch an animated " +
-                 "cursor's look) — it does NOT change firing behavior, which stays driven by 'action'.")]
+                 "prefab used for this option, whether that label is drawn (navigation labels are " +
+                 "invisible spacers — the in-image graphic is their visible feedback), and is reported " +
+                 "to the cursor (e.g. to switch an animated cursor's look) — it does NOT change firing " +
+                 "behavior, which stays driven by 'action'.")]
         public bool isInvestigation;
 
         [Tooltip("Navigation only: point the cursor's beckon arrow right (checked) instead of left (unchecked). " +
@@ -205,15 +207,13 @@ namespace Kondo.Slideshow
 
             float max = style != null ? style.hotspotHoverMaxAlpha : 0.85f;
             float preview = style != null ? style.investigationPreviewAlpha : 0.55f;
-            // Navigation hotspots don't brighten their in-image graphic on hover — the only hover
-            // feedback is the row label / cursor. They hold their idle alpha. Investigation
-            // graphics are invisible at rest (IdleAlpha) and light up with proximity: the preview
-            // alpha while highlighted without dwelling (approach alignment / stepped on but
-            // disarmed), then brighter — preview toward the hover max — as the settle/dwell fills.
+            // Every hotspot's in-image graphic is invisible at rest (IdleAlpha) and lights up with
+            // proximity: the preview alpha while highlighted without dwelling (approach alignment /
+            // stepped on but disarmed), then brighter — preview toward the hover max — as the
+            // settle/dwell fills. (Navigation row labels are invisible spacers, so the in-image
+            // graphic is the only visible feedback for navigation hotspots.)
             float alpha;
-            if (!isInvestigation)
-                alpha = IdleAlpha;
-            else if (hovered && !dwellEnabled)
+            if (hovered && !dwellEnabled)
                 alpha = externalHighlight01 >= 0f
                     ? Mathf.Lerp(IdleAlpha, preview, externalHighlight01)
                     : preview;

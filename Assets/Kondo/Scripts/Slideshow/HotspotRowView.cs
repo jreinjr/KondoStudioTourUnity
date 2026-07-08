@@ -8,9 +8,10 @@ namespace Kondo.Slideshow
     /// <summary>
     /// Bottom-row hotspot selection: lays the current slide's hotspots out as named labels along
     /// the bottom of the screen (via a HorizontalLayoutGroup) and relocates each hotspot's hit zone
-    /// onto its label. Navigation labels take a fixed width (<see cref="SlideshowStyle.navHotspotWidth"/>)
-    /// while Investigation labels flex to fill the space between them. The in-image highlight graphic
-    /// stays put (only its dwell indicator moves to the label). Implements <see cref="IHotspotSelector"/>;
+    /// onto its label. All labels flex to equal width; navigation labels are invisible spacers
+    /// (their slot and hit zone remain, but nothing is drawn — the in-image graphic is their visible
+    /// feedback). The in-image highlight graphic stays put (only its dwell indicator moves to the
+    /// label, for the visible investigation labels). Implements <see cref="IHotspotSelector"/>;
     /// the controller keeps owning dwell and firing. Each label is an instance of the per-type row-item
     /// prefab (an editor-authored <see cref="HotspotRowItem"/>) — sized/positioned by the layout group.
     /// </summary>
@@ -19,7 +20,7 @@ namespace Kondo.Slideshow
         public SlideshowStyle style;
         [Tooltip("Full-screen-width container the labels are laid out in (holds the HorizontalLayoutGroup).")]
         public RectTransform container;
-        [Tooltip("Horizontal layout group on the container that arranges the labels (fixed nav width, flexible investigation).")]
+        [Tooltip("Horizontal layout group on the container that arranges the labels (all flex to equal width).")]
         public HorizontalLayoutGroup layoutGroup;
         [Tooltip("Drives the whole row's show/hide fade.")]
         public CanvasGroup group;
@@ -94,16 +95,18 @@ namespace Kondo.Slideshow
                 item.transform.SetParent(container, false);
                 item.name = $"RowItem_{hotspot.DisplayLabel}";
                 item.Init(style, hotspot.DisplayLabel, hotspot.fillDirection);
-                // Navigation labels take the style's fixed width; investigation labels flex to fill the rest.
-                if (hotspot.isInvestigation)
-                    item.SetFlexibleWidth(0f);
-                else
-                    item.SetFixedWidth(style.navHotspotWidth);
+                // All labels flex to equal width. Navigation labels are hidden (invisible spacers):
+                // the slot still reserves its share and the hit zone stays on the label, but the
+                // in-image graphic is the visible feedback instead.
+                item.SetFlexibleWidth(0f);
+                item.SetVisible(hotspot.isInvestigation);
 
                 items.Add(item);
                 map[hotspot] = item;
 
-                // The ring now lives on the label; suppress the in-image dwell indicator.
+                // The ring now lives on the label; suppress the in-image dwell indicator. (For an
+                // invisible nav label the ring hides with it, leaving the in-image graphic — which
+                // brightens with dwell — as the visible feedback.)
                 hotspot.DriveIndicator = false;
                 if (hotspot.indicator != null)
                     hotspot.indicator.HideImmediate();
@@ -167,8 +170,9 @@ namespace Kondo.Slideshow
 
         public float ZoneRadius(SlideHotspot hotspot)
         {
-            // Half the label's own (layout-driven) width, in screen pixels — investigation labels
-            // are wider than navigation labels, so each gets a zone matching its footprint.
+            // Half the label's own (layout-driven) width, in screen pixels — all labels share the
+            // row equally now, so each gets a zone matching its footprint (nav labels included,
+            // even though they're drawn invisibly).
             if (map.TryGetValue(hotspot, out HotspotRowItem item) && item != null)
                 return item.Rect.rect.width * 0.5f * item.Rect.lossyScale.x;
             return 0f;

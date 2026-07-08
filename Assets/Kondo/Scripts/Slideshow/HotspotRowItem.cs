@@ -19,16 +19,17 @@ namespace Kondo.Slideshow
     /// the secondary <see cref="fillBackground"/> (a proximity-driven fill; its color is authored
     /// on that image), the label text color, the item height (its RectTransform), and any extra
     /// decoration — while the row's HorizontalLayoutGroup positions and widths it via this item's
-    /// <see cref="layoutElement"/> (navigation labels get a fixed width, investigation labels flex
-    /// to fill). Font and font size still come from <see cref="SlideshowStyle"/>. This is what lets
-    /// the navigation and investigation prefabs look different.
+    /// <see cref="layoutElement"/> (all labels flex to equal width). Navigation labels are hidden
+    /// via <see cref="SetVisible"/> (invisible spacers), so the in-image graphic is their feedback.
+    /// Font and font size still come from <see cref="SlideshowStyle"/>. This is what lets the
+    /// navigation and investigation prefabs look different.
     /// </summary>
     [RequireComponent(typeof(RectTransform))]
     public class HotspotRowItem : MonoBehaviour
     {
         [Tooltip("This item's own RectTransform (the slot). Its authored height is the row height; its width is driven by the layout group.")]
         public RectTransform rectTransform;
-        [Tooltip("Drives this item's width in the row's HorizontalLayoutGroup (fixed for navigation, flexible for investigation).")]
+        [Tooltip("Drives this item's width in the row's HorizontalLayoutGroup (all labels flex to equal width).")]
         public LayoutElement layoutElement;
         [Tooltip("Base label background; its authored color is the idle color, tinted toward Hover Color on highlight.")]
         public Image background;
@@ -46,6 +47,9 @@ namespace Kondo.Slideshow
 
         // The background's authored idle color, captured at Init so highlight can lerp back to it.
         Color idleColor = Color.white;
+        // Lazily added group used to hide navigation labels (invisible spacers) without dropping
+        // their layout slot; null until SetVisible is first called.
+        CanvasGroup contentGroup;
         // Fill grow direction, supplied per-hotspot via Init (this prefab is instantiated at runtime,
         // so the direction is authored on SlideHotspot rather than on the prefab).
         RowFillDirection fillDirection = RowFillDirection.LeftToRight;
@@ -99,6 +103,22 @@ namespace Kondo.Slideshow
             }
         }
 
+        /// <summary>
+        /// Show or hide this label's content while keeping its layout slot. Navigation labels are
+        /// hidden (invisible spacers): the slot still reserves its flexible width and the hit zone
+        /// stays on the label, but nothing is drawn — the dwell ring (a child) hides with it.
+        /// </summary>
+        public void SetVisible(bool visible)
+        {
+            if (contentGroup == null)
+            {
+                contentGroup = GetComponent<CanvasGroup>();
+                if (contentGroup == null)
+                    contentGroup = gameObject.AddComponent<CanvasGroup>();
+            }
+            contentGroup.alpha = visible ? 1f : 0f;
+        }
+
         /// <summary>Fixed-width slot (navigation labels): the layout group gives it exactly this width.</summary>
         public void SetFixedWidth(float width)
         {
@@ -109,7 +129,7 @@ namespace Kondo.Slideshow
             layoutElement.flexibleWidth = 0f;
         }
 
-        /// <summary>Flexible slot (investigation labels): fills the space left over between the fixed navigation labels.</summary>
+        /// <summary>Flexible slot: every label flexes so they share the row equally.</summary>
         public void SetFlexibleWidth(float minWidth)
         {
             if (layoutElement == null)

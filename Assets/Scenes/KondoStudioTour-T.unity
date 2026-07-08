@@ -302,7 +302,7 @@ PrefabInstance:
       objectReference: {fileID: 1371983338}
     - target: {fileID: 4841442831827307063, guid: dccbd6d1b4c52564f91c05091bf31161, type: 3}
       propertyPath: isInvestigation
-      value: 1
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 4841442831827307063, guid: dccbd6d1b4c52564f91c05091bf31161, type: 3}
       propertyPath: target.targetSlide
@@ -1631,7 +1631,7 @@ PrefabInstance:
       objectReference: {fileID: 662762226}
     - target: {fileID: 3436956771610288658, guid: 2bbb0d98f921fb046a379a9d538b5568, type: 3}
       propertyPath: isInvestigation
-      value: 1
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 3436956771610288658, guid: 2bbb0d98f921fb046a379a9d538b5568, type: 3}
       propertyPath: target.targetSlide
@@ -2297,7 +2297,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2748127917748511258, guid: 6d1233cff127d674bbfcd676247dbd3b, type: 3}
       propertyPath: isInvestigation
-      value: 1
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 2748127917748511258, guid: 6d1233cff127d674bbfcd676247dbd3b, type: 3}
       propertyPath: target.targetSlide
@@ -4174,7 +4174,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 9079644667671915884, guid: f60a8fb6ebb9a604199fe4b724f873aa, type: 3}
       propertyPath: isInvestigation
-      value: 1
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 9079644667671915884, guid: f60a8fb6ebb9a604199fe4b724f873aa, type: 3}
       propertyPath: target.targetSlide
@@ -4202,6 +4202,22 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 0}
     m_Modifications:
+    - target: {fileID: 186597753269696500, guid: 25f159f11bf2c5f40b2632ed5b764d4b, type: 3}
+      propertyPath: m_AnchorMax.x
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 186597753269696500, guid: 25f159f11bf2c5f40b2632ed5b764d4b, type: 3}
+      propertyPath: m_AnchorMax.y
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 186597753269696500, guid: 25f159f11bf2c5f40b2632ed5b764d4b, type: 3}
+      propertyPath: m_SizeDelta.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 186597753269696500, guid: 25f159f11bf2c5f40b2632ed5b764d4b, type: 3}
+      propertyPath: m_SizeDelta.y
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 971566233483767739, guid: 25f159f11bf2c5f40b2632ed5b764d4b, type: 3}
       propertyPath: m_Enabled
       value: 0
@@ -4545,7 +4561,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 9079644667671915884, guid: f60a8fb6ebb9a604199fe4b724f873aa, type: 3}
       propertyPath: isInvestigation
-      value: 1
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 9079644667671915884, guid: f60a8fb6ebb9a604199fe4b724f873aa, type: 3}
       propertyPath: target.targetSlide
