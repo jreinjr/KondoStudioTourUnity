@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: DefaultInteractionSettings
   m_EditorClassIdentifier: Assembly-CSharp::Kondo.Core.InteractionSettings
   cursorMode: 1
-  pointingMode: 2
+  pointingMode: 6
   inputSource: 0
   activeUserMode: 1
   horizontalPointing:

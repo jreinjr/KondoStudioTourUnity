@@ -105,6 +105,7 @@ namespace Kondo.Slideshow
         bool asleep; // showing the screensaver: Idle but dormant (no hotspots/auto-advance; polls wake triggers instead)
         float lastEngagementTime; // last Idle frame any engagement signal was true; base of the sleep timer
         readonly HashSet<SlideHotspot> hovered = new HashSet<SlideHotspot>();
+        readonly List<Vector2> hotspotLerpScratch = new List<Vector2>(); // reused UV buffer for PushHotspotLerpPoints
 
         readonly InImageHotspotSelector inImageSelector = new InImageHotspotSelector();
         IHotspotSelector activeSelector;
@@ -277,6 +278,8 @@ namespace Kondo.Slideshow
                 dwellEnabled = false;
 
             var screenPoints = pointers != null ? pointers.ScreenPoints : null;
+
+            PushHotspotLerpPoints(pm);
 
             SlideHotspot firedHotspot = null;
             SlideHotspot prepCandidate = null;
@@ -596,6 +599,27 @@ namespace Kondo.Slideshow
             st.MagnetUv = new Vector2(centerPx.x / Screen.width, centerPx.y / Screen.height);
             st.MagnetWeight = style.hotspotMagnetStrength * proximity;
             st.MagnetSetTime = Time.time;
+        }
+
+        /// <summary>
+        /// Feed the SpineHotspotLerp pointing mode: push the current slide's interactable
+        /// hotspots' authored hover points (screen UV) to the pointer manager. Refreshed every
+        /// Idle frame like the magnetism write-back; the manager expires them when we stop
+        /// (transitions, overlays, sleep), which drops the mode back to plain spine pointing.
+        /// </summary>
+        void PushHotspotLerpPoints(UserPointerManager pm)
+        {
+            if (pm == null || pm.pointingMode != PointingMode.SpineHotspotLerp)
+                return;
+            hotspotLerpScratch.Clear();
+            foreach (SlideHotspot hotspot in currentSlide.Hotspots)
+            {
+                if (!hotspot.IsInteractable)
+                    continue; // blank row spacers never get a zone
+                Vector2 px = hotspot.ScreenPoint;
+                hotspotLerpScratch.Add(new Vector2(px.x / Screen.width, px.y / Screen.height));
+            }
+            pm.SetHotspotLerpPoints(hotspotLerpScratch);
         }
 
         /// <summary>
