@@ -38,6 +38,9 @@ namespace Kondo.Core
         [Tooltip("Interaction box for the BoxCursor pointing mode (also visualized by the skeleton debug overlay).")]
         public BoxCursorConfig boxCursor = new BoxCursorConfig();
 
+        [Tooltip("Hotspot-to-hotspot cursor gliding for the SpineHotspotLerp pointing mode (the spine mapping itself uses Horizontal Pointing above).")]
+        public HotspotLerpConfig hotspotLerp = new HotspotLerpConfig();
+
         [Tooltip("Per-joint confidence gating, extrapolation, and One Euro smoothing.")]
         public JointFilterConfig jointFilter = new JointFilterConfig();
 

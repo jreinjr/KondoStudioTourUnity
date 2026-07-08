@@ -67,6 +67,9 @@ namespace Kondo.Pointing
         static readonly BoxCursorConfig FallbackBoxCursor = new BoxCursorConfig();
         public BoxCursorConfig boxCursor => settings != null ? settings.boxCursor : FallbackBoxCursor;
 
+        static readonly HotspotLerpConfig FallbackHotspotLerp = new HotspotLerpConfig();
+        public HotspotLerpConfig hotspotLerp => settings != null ? settings.hotspotLerp : FallbackHotspotLerp;
+
         static readonly JointFilterConfig FallbackJointFilter = new JointFilterConfig();
         public JointFilterConfig jointFilter => settings != null ? settings.jointFilter : FallbackJointFilter;
 
@@ -197,6 +200,26 @@ namespace Kondo.Pointing
         /// </summary>
         [System.NonSerialized] public bool SuppressCursors;
 
+        readonly List<Vector2> hotspotLerpPoints = new List<Vector2>();
+        float hotspotLerpPointsSetTime = float.NegativeInfinity;
+        static readonly System.Comparison<Vector2> ByScreenX = (a, b) => a.x.CompareTo(b.x);
+
+        /// <summary>
+        /// Current slide's interactable hotspot hover points (screen UV), written by the slideshow
+        /// layer each Idle frame for the SpineHotspotLerp mode (mirroring the magnetism write-back).
+        /// Stored sorted by screen X; expires if not refreshed (transitions, overlays, sleep),
+        /// which drops that mode back to plain spine pointing.
+        /// </summary>
+        public void SetHotspotLerpPoints(IReadOnlyList<Vector2> pointsUv)
+        {
+            hotspotLerpPoints.Clear();
+            if (pointsUv != null)
+                for (int i = 0; i < pointsUv.Count; i++)
+                    hotspotLerpPoints.Add(pointsUv[i]);
+            hotspotLerpPoints.Sort(ByScreenX);
+            hotspotLerpPointsSetTime = Time.time;
+        }
+
         void Awake()
         {
             if (settings == null)
@@ -265,6 +288,12 @@ namespace Kondo.Pointing
                 if (!states.ContainsKey(kv.Key))
                     states[kv.Key] = CreateState(kv.Key, now);
 
+            // Hover points for the SpineHotspotLerp mode expire like the magnetism channel when
+            // the slideshow stops refreshing them (transitions, overlays, sleep), so the mode
+            // falls back to plain spine pointing outside Idle.
+            IReadOnlyList<Vector2> lerpPoints =
+                hotspotLerpPoints.Count > 0 && now - hotspotLerpPointsSetTime < 0.1f ? hotspotLerpPoints : null;
+
             removalScratch.Clear();
             foreach (var kv in states)
             {
@@ -280,7 +309,7 @@ namespace Kondo.Pointing
                 }
 
                 st.Sample = st.Solver.Update(new PointingFrame(user, dt, roomFromSensor, screen, maxHoverZ, maxSelectZ,
-                                                               RoomXAtLeftEdgeMeters, RoomXAtRightEdgeMeters));
+                                                               RoomXAtLeftEdgeMeters, RoomXAtRightEdgeMeters, lerpPoints));
                 st.HasBody = st.Solver.HasBody;
                 st.BodyPosition = st.Solver.BodyPosition;
 
@@ -421,6 +450,7 @@ namespace Kondo.Pointing
         {
             PointingMode.JointBoundsCenter => new JointBoundsPointingSolver(jointFilter, horizontalPointing),
             PointingMode.SpineHorizontal => new SpinePointingSolver(jointFilter, horizontalPointing),
+            PointingMode.SpineHotspotLerp => new HotspotLerpPointingSolver(jointFilter, horizontalPointing, hotspotLerp),
             PointingMode.BoxCursor => new BoxCursorPointingSolver(jointFilter, boxCursor),
             PointingMode.MouseOverride => new MouseOverridePointingSolver(),
             PointingMode.MouseOverrideWithDistance => new MouseOverrideWithDistancePointingSolver(horizontalPointing),

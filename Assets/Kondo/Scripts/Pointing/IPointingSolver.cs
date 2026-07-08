@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using Kondo.Core;
 using NuitrackSDK;
@@ -20,6 +21,8 @@ namespace Kondo.Pointing
         MouseOverride,
         [Tooltip("Development/override: mouse X drives the cursor X; mouse Y drives a virtual standing distance (Hover zone at 10% screen height, Select zone at 50%) instead of the cursor Y, so the depth-zone interaction can be tested from the mouse.")]
         MouseOverrideWithDistance,
+        [Tooltip("Horizontal-only: like SpineHorizontal, but the cursor glides hotspot-to-hotspot. The screen splits into one zone per hotspot on the current slide (centers at (i+0.5)/n): at a zone center the cursor sits exactly on that hotspot's hover point, between centers it lerps between adjacent hover points, and the Hotspot Lerp curve blends the horizontal back toward the pure spine position with distance from the center. Falls back to SpineHorizontal when the slide has no interactable hotspots.")]
+        SpineHotspotLerp,
     }
 
     /// <summary>
@@ -52,9 +55,13 @@ namespace Kondo.Pointing
         public readonly float RoomXAtLeftEdge;
         /// <summary>Room-space X (meters) mapping to the right screen edge (U=1) before flip.</summary>
         public readonly float RoomXAtRightEdge;
+        /// <summary>Hover points (screen UV, sorted by screen X) of the current slide's interactable
+        /// hotspots, pushed by the slideshow layer each Idle frame; null when absent or stale.
+        /// Consumed by <see cref="PointingMode.SpineHotspotLerp"/>.</summary>
+        public readonly IReadOnlyList<Vector2> HotspotPointsUv;
 
         public PointingFrame(UserData user, float dt, Matrix4x4 roomFromSensor, ProjectionScreen screen, float hoverZ, float selectZ,
-                             float roomXAtLeftEdge, float roomXAtRightEdge)
+                             float roomXAtLeftEdge, float roomXAtRightEdge, IReadOnlyList<Vector2> hotspotPointsUv = null)
         {
             User = user;
             Dt = dt;
@@ -64,6 +71,7 @@ namespace Kondo.Pointing
             SelectZ = selectZ;
             RoomXAtLeftEdge = roomXAtLeftEdge;
             RoomXAtRightEdge = roomXAtRightEdge;
+            HotspotPointsUv = hotspotPointsUv;
         }
     }
 
@@ -142,6 +150,18 @@ namespace Kondo.Pointing
                 OnScreen = onScreen,
             };
         }
+    }
+
+    /// <summary>
+    /// Config for <see cref="PointingMode.SpineHotspotLerp"/>: how strongly the lerped hover
+    /// point pulls the cursor's horizontal position. The vertical always rides the lerped hover
+    /// points (when any exist); the spine mapping itself comes from <see cref="HorizontalPointingConfig"/>.
+    /// </summary>
+    [Serializable]
+    public class HotspotLerpConfig
+    {
+        [Tooltip("Hover-point influence on the cursor's HORIZONTAL position vs normalized distance to the nearest hotspot zone center. X axis: 0 = at a zone center, 1 = at the midpoint between zones (or the screen edges). Y axis (clamped 0..1): 1 = cursor X snaps to the hover point, 0 = X purely spine-driven. Default Linear(0,1 → 1,0): exact hover-point X at each zone center, pure spine X at the midpoints. A constant 0 keeps X fully user-driven while Y still glides between hover-point heights.")]
+        public AnimationCurve horizontalInfluence = AnimationCurve.Linear(0f, 1f, 1f, 0f);
     }
 
     /// <summary>
