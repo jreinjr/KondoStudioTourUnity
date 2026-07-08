@@ -81,6 +81,10 @@ namespace Kondo.Slideshow
         [Tooltip("Instructional line shown above the hotspot row (coaches the visitor to stand / step forward / proceed).")]
         public SlideshowHelperText helperText;
 
+        [Header("Minimap")]
+        [Tooltip("Floor-plan graphic highlighting the current slide's room. Updated only when a slide settles into Idle (same-room transitions show no change); hidden while asleep, during overlays, and on slides with room = None.")]
+        public MinimapView minimap;
+
         [Header("Screensaver (sleep / wake)")]
         [Tooltip("Where sleeping goes (the screensaver slide, an in-scene instance) and how. Sleep is global — every slide sleeps to this same target after the style's sleepTimeoutSeconds of no engagement. Leave the target slide empty to disable sleeping.")]
         public SlideTransitionTarget sleepTarget = new SlideTransitionTarget { kind = TransitionKind.Crossfade };
@@ -659,6 +663,7 @@ namespace Kondo.Slideshow
             Kondo.UI.AnimatedCursorGraphic.SetBackupMode(true); // show the Backup cursor (step back to exit) for the duration of the overlay
             activeSelector?.SetVisible(false);
             helperText?.SetVisible(false);
+            minimap?.SetVisible(false); // restored by EnterIdle when the overlay ends
             Slide slide = currentSlide;
             slide.CancelAutoAdvance();
 
@@ -1101,6 +1106,14 @@ namespace Kondo.Slideshow
 
             // Only coach when there's something to choose.
             helperText?.SetVisible(!asleep && currentSlide.Hotspots != null && currentSlide.Hotspots.Count > 0);
+
+            // Fills hold their last state through transitions (deliberately no BeginTransition
+            // hook), so same-room navigation shows no minimap change.
+            if (minimap != null)
+            {
+                minimap.ShowRoom(asleep ? SlideRoom.None : currentSlide.room);
+                minimap.SetVisible(!asleep && currentSlide.room != SlideRoom.None);
+            }
         }
     }
 }

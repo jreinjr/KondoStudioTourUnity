@@ -21,6 +21,20 @@ namespace Kondo.Slideshow
     }
 
     /// <summary>
+    /// Studio room a slide belongs to, lighting that room's fill on the minimap.
+    /// Values serialize as ints in prefabs — append new rooms, never reorder.
+    /// </summary>
+    public enum SlideRoom
+    {
+        None,
+        Office,
+        PaintingRoom,
+        Wheel,
+        Kiln,
+        Drying,
+    }
+
+    /// <summary>
     /// Root of every slide prefab. Owns the background (image or video), the
     /// hotspots, the fade-in elements (text, focus masks), and the optional
     /// auto-advance. The opaque background is what occludes the transition video
@@ -49,6 +63,10 @@ namespace Kondo.Slideshow
         public SlideTransitionTarget autoAdvanceTarget = new SlideTransitionTarget();
         [Tooltip("Optional countdown indicator placed somewhere on the slide; fills during the final window before the advance.")]
         public DwellIndicator autoAdvanceIndicator;
+
+        [Header("Minimap")]
+        [Tooltip("Room highlighted on the minimap while this slide is current. None hides the minimap on this slide.")]
+        public SlideRoom room = SlideRoom.None;
 
         /// <summary>Fired once when a VideoOnce background reaches its end (it holds the last frame).</summary>
         public event Action BackgroundVideoFinished;

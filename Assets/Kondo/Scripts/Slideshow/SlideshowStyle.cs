@@ -126,6 +126,12 @@ namespace Kondo.Slideshow
         [Tooltip("Seconds the whole row fades in/out when shown or hidden (transitions/overlays).")]
         [Min(0.01f)] public float rowFadeSeconds = 0.25f;
 
+        [Header("Minimap")]
+        [Tooltip("Alpha of the active room's fill sprite on the minimap; every other fill sits at 0.")]
+        [Range(0f, 1f)] public float minimapFillOpacity = 0.6f;
+        [Tooltip("Seconds a room fill swap and the whole-minimap show/hide fade take.")]
+        [Min(0.01f)] public float minimapFadeSeconds = 0.4f;
+
         [Header("Helper Text")]
         [Tooltip("Optional font for the helper text line (leave empty for the TMP default).")]
         public TMP_FontAsset helperFont;

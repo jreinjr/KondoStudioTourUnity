@@ -36,6 +36,7 @@ namespace Kondo.EditorTools
         const string TextBlockPrefabPath = BasePrefabFolder + "/TextBlock.prefab";
         const string FocusMaskPrefabPath = BasePrefabFolder + "/FocusMask.prefab";
         const string SlideTemplatePrefabPath = BasePrefabFolder + "/SlideTemplate.prefab";
+        const string MinimapPrefabPath = BasePrefabFolder + "/Minimap.prefab";
 
         [MenuItem("Kondo/Build Slideshow Rig")]
         public static void BuildMenuItem()
@@ -385,7 +386,7 @@ namespace Kondo.EditorTools
             {
                 if (root.name == "[Kondo] VideoCanvas" || root.name == "[Kondo] SlideCanvas" ||
                     root.name == "[Kondo] BlackoutCanvas" || root.name == "[Kondo] HotspotRowCanvas" ||
-                    root.name == "[Kondo] Slideshow")
+                    root.name == "[Kondo] MinimapCanvas" || root.name == "[Kondo] Slideshow")
                     Object.DestroyImmediate(root);
             }
 
@@ -503,6 +504,15 @@ namespace Kondo.EditorTools
             helper.ApplyStyle();
             controller.helperText = helper;
 
+            // Minimap: above slides, below the blackout so fade-through-black covers it. The
+            // instance is deliberately NOT stretched — the prefab root's authored rect IS the
+            // on-screen placement, so position/size edits in the prefab survive rebuilds.
+            RectTransform minimapCanvas = BuildCanvas("[Kondo] MinimapCanvas", -7);
+            var minimapGo = (GameObject)PrefabUtility.InstantiatePrefab(
+                AssetDatabase.LoadAssetAtPath<GameObject>(MinimapPrefabPath));
+            minimapGo.transform.SetParent(minimapCanvas, false);
+            controller.minimap = minimapGo.GetComponent<MinimapView>();
+
             controller.startSlidePrefab = FindFirstSlidePrefab();
             if (controller.startSlidePrefab == null)
                 Debug.LogWarning("[KondoSlideshowBuilder] No slide prefab found in " + SlidesPrefabFolder +
@@ -532,6 +542,7 @@ namespace Kondo.EditorTools
             EnsureTextBlockPrefab(style);
             EnsureFocusMaskPrefab(style);
             EnsureSlideTemplatePrefab(style);
+            EnsureMinimapPrefab(style);
         }
 
         static GameObject EnsureDwellIndicatorPrefab(SlideshowStyle style)
@@ -910,6 +921,95 @@ namespace Kondo.EditorTools
                     return slide;
             }
             return null;
+        }
+
+        /// <summary>
+        /// Create the minimap prefab once: a floorplan image plus one exactly-overlaid fill per
+        /// SlideRoom (sprites left unassigned for authoring). If the prefab already exists it is
+        /// only upgraded in place with fills for rooms added to the enum since it was built —
+        /// authored sprites and the root's position/size are never touched.
+        /// </summary>
+        static void EnsureMinimapPrefab(SlideshowStyle style)
+        {
+            var existing = AssetDatabase.LoadAssetAtPath<GameObject>(MinimapPrefabPath);
+            if (existing != null)
+            {
+                UpgradeMinimapPrefab(existing);
+                return;
+            }
+
+            var root = new GameObject("Minimap", typeof(RectTransform), typeof(CanvasGroup), typeof(MinimapView));
+            var rootRect = (RectTransform)root.transform;
+            // Bottom-left default. The root's rect is the on-screen placement (BuildRig parents
+            // the instance without stretching), so reposition/resize freely in the prefab.
+            rootRect.anchorMin = Vector2.zero;
+            rootRect.anchorMax = Vector2.zero;
+            rootRect.pivot = Vector2.zero;
+            rootRect.anchoredPosition = new Vector2(60f, 60f);
+            rootRect.sizeDelta = new Vector2(640f, 480f);
+
+            var floorplanGo = new GameObject("Floorplan", typeof(RectTransform), typeof(Image));
+            FullStretch((RectTransform)floorplanGo.transform, rootRect);
+            floorplanGo.GetComponent<Image>().raycastTarget = false;
+
+            var view = root.GetComponent<MinimapView>();
+            view.style = style;
+            view.rootGroup = root.GetComponent<CanvasGroup>();
+            view.rootGroup.alpha = 0f;
+            foreach (SlideRoom room in System.Enum.GetValues(typeof(SlideRoom)))
+                if (room != SlideRoom.None)
+                    view.fills.Add(CreateMinimapFill(rootRect, room));
+
+            SavePrefab(root, MinimapPrefabPath);
+        }
+
+        /// <summary>Add fills for rooms the enum gained since the prefab was built. No-op otherwise.</summary>
+        static void UpgradeMinimapPrefab(GameObject asset)
+        {
+            var assetView = asset.GetComponent<MinimapView>();
+            if (assetView == null)
+                return;
+            bool complete = true;
+            foreach (SlideRoom room in System.Enum.GetValues(typeof(SlideRoom)))
+                if (room != SlideRoom.None && !HasMinimapFill(assetView, room))
+                {
+                    complete = false;
+                    break;
+                }
+            if (complete)
+                return;
+
+            GameObject root = PrefabUtility.LoadPrefabContents(MinimapPrefabPath);
+            try
+            {
+                var view = root.GetComponent<MinimapView>();
+                foreach (SlideRoom room in System.Enum.GetValues(typeof(SlideRoom)))
+                    if (room != SlideRoom.None && !HasMinimapFill(view, room))
+                        view.fills.Add(CreateMinimapFill((RectTransform)root.transform, room));
+                PrefabUtility.SaveAsPrefabAsset(root, MinimapPrefabPath);
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(root);
+            }
+        }
+
+        static bool HasMinimapFill(MinimapView view, SlideRoom room)
+        {
+            foreach (MinimapView.RoomFill fill in view.fills)
+                if (fill.room == room)
+                    return true;
+            return false;
+        }
+
+        static MinimapView.RoomFill CreateMinimapFill(RectTransform parent, SlideRoom room)
+        {
+            var go = new GameObject("Fill_" + room, typeof(RectTransform), typeof(CanvasGroup), typeof(Image));
+            FullStretch((RectTransform)go.transform, parent);
+            go.GetComponent<Image>().raycastTarget = false;
+            var group = go.GetComponent<CanvasGroup>();
+            group.alpha = 0f;
+            return new MinimapView.RoomFill { room = room, group = group };
         }
 
         static GameObject SavePrefab(GameObject sceneObject, string path)
