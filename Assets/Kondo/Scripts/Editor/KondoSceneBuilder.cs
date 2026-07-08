@@ -22,7 +22,10 @@ namespace Kondo.EditorTools
         const string NuitrackPrefabPath = "Assets/NuitrackSDK/Nuitrack/Prefabs/NuitrackScripts.prefab";
         const string CursorPrefabPath = "Assets/Kondo/Prefabs/PointerCursor.prefab";
         const string AnimatedCursorPrefabPath = "Assets/Kondo/Prefabs/PointerCursorAnimated.prefab";
+        // Legacy shared beckon prefab — deleted by the animated-cursor prefab upgrade.
         const string BeckonGraphicPrefabPath = "Assets/Kondo/Prefabs/BeckonGraphic.prefab";
+        const string SweepShaderPath = "Assets/Kondo/Shaders/KondoUISweepFill.shader";
+        const string SweepMaterialPath = "Assets/Kondo/Materials/KondoUISweepFill.mat";
         const string VenueSettingsPath = "Assets/Kondo/Settings/DefaultVenueSettings.asset";
         const string InteractionSettingsPath = "Assets/Kondo/Settings/DefaultInteractionSettings.asset";
 
@@ -196,21 +199,32 @@ namespace Kondo.EditorTools
         }
 
         /// <summary>
-        /// Build the procedurally-driven animated cursor prefab: a shared <see cref="BeckonGraphic"/>
-        /// (beckoning triangle stack) plus a <see cref="FillGraphic"/> (a bottom→top proximity fill whose
-        /// sprites differ per hotspot kind), wired to the <see cref="PointerCursorView"/>. No Animator.
-        /// Idempotent: an existing prefab is returned untouched so authored sprites/tuning survive a rebuild.
-        /// The user assigns their triangle/fill/stroke sprites on the prefab afterwards.
+        /// (Re)build the animated cursor prefab to the current structure without a full scene
+        /// rebuild: creates it if missing, upgrades an old beckon/fill-based prefab in place
+        /// (preserving the root view + inactive dot), and leaves a current prefab untouched.
+        /// The user assigns each variant's outline/fill sprites on the prefab afterwards.
+        /// </summary>
+        [MenuItem("Kondo/Upgrade Animated Cursor Prefab")]
+        public static void UpgradeAnimatedCursorPrefabMenu() => EnsureAnimatedCursorPrefab();
+
+        /// <summary>
+        /// Build the animated cursor prefab: a <see cref="PointerCursorView"/> root with an
+        /// <see cref="AnimatedCursorGraphic"/> child holding one variant group per
+        /// <see cref="CursorKind"/> (outline + sweeping beckon fill + hard progress fill each).
+        /// Idempotent: a prefab already carrying the variant graphic is returned untouched so
+        /// authored sprites/tuning survive a rebuild; a pre-variant prefab is upgraded in place.
         /// </summary>
         static PointerCursorView EnsureAnimatedCursorPrefab()
         {
             var existing = AssetDatabase.LoadAssetAtPath<GameObject>(AnimatedCursorPrefabPath);
             if (existing != null)
-                return existing.GetComponent<PointerCursorView>();
+            {
+                if (existing.GetComponentInChildren<AnimatedCursorGraphic>(true) != null)
+                    return existing.GetComponent<PointerCursorView>();
+                return UpgradeAnimatedCursorPrefab();
+            }
 
             EnsureFolder("Assets/Kondo", "Prefabs");
-
-            GameObject beckonPrefab = EnsureBeckonGraphicPrefab();
 
             var root = new GameObject("PointerCursorAnimated",
                 typeof(RectTransform), typeof(CanvasGroup), typeof(PointerCursorView));
@@ -220,33 +234,134 @@ namespace Kondo.EditorTools
             rootRect.pivot = new Vector2(0.5f, 0.5f);
             rootRect.sizeDelta = new Vector2(80f, 80f);
 
-            // Shared beckon graphic (self-animating triangle stack).
-            var beckon = (GameObject)PrefabUtility.InstantiatePrefab(beckonPrefab);
-            var beckonRect = (RectTransform)beckon.transform;
-            beckonRect.SetParent(root.transform, false);
-            beckonRect.anchoredPosition = Vector2.zero;
+            AddCursorGraphic(root);
+            AddInactiveDot(root);
 
-            // Legacy proximity meter (magnifier/footprint). Superseded by the beckon stack's own
-            // progress fill, so it's built but left hidden and unwired — kept, not deleted, so it can
-            // be re-enabled if desired. Assign sprites on the prefab.
-            var fillGo = new GameObject("FillGraphic", typeof(RectTransform), typeof(CanvasGroup), typeof(FillGraphic));
-            var fillRect = (RectTransform)fillGo.transform;
-            fillRect.SetParent(root.transform, false);
-            fillRect.sizeDelta = new Vector2(64f, 64f);
-            fillRect.anchoredPosition = Vector2.zero;
-            Image fillOutline = MakeStretchImage("Outline", fillRect);
-            Image fillFill = MakeStretchImage("Fill", fillRect);
-            fillFill.type = Image.Type.Filled;
-            fillFill.fillMethod = Image.FillMethod.Vertical;
-            fillFill.fillOrigin = (int)Image.OriginVertical.Bottom;
-            var fillGraphic = fillGo.GetComponent<FillGraphic>();
-            fillGraphic.group = fillGo.GetComponent<CanvasGroup>();
-            fillGraphic.outlineImage = fillOutline;
-            fillGraphic.fillImage = fillFill;
-            fillGo.SetActive(false);
+            var view = root.GetComponent<PointerCursorView>();
+            view.canvasGroup = root.GetComponent<CanvasGroup>();
 
-            // Inactive fallback: a plain dot shown only when this cursor is not the active user
-            // (the beckon + fill above are hidden then). Reuses the builtin knob sprite.
+            GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, AnimatedCursorPrefabPath);
+            Object.DestroyImmediate(root);
+            Debug.Log("[KondoSceneBuilder] Animated cursor prefab created at " + AnimatedCursorPrefabPath +
+                      " — assign each variant's outline/fill sprites on the CursorGraphic child.");
+            return prefab.GetComponent<PointerCursorView>();
+        }
+
+        /// <summary>
+        /// In-place upgrade of a pre-variant animated cursor prefab: strip the old BeckonGraphic /
+        /// FillGraphic children (their component types are deleted, so they are matched by name),
+        /// keep the root view + CanvasGroup + InactiveDot untouched, add the variant graphic, then
+        /// delete the now-orphaned shared BeckonGraphic prefab asset.
+        /// </summary>
+        static PointerCursorView UpgradeAnimatedCursorPrefab()
+        {
+            GameObject contents = PrefabUtility.LoadPrefabContents(AnimatedCursorPrefabPath);
+            try
+            {
+                DestroyChildByName(contents.transform, "BeckonGraphic");
+                DestroyChildByName(contents.transform, "FillGraphic");
+                AddCursorGraphic(contents);
+                PrefabUtility.SaveAsPrefabAsset(contents, AnimatedCursorPrefabPath);
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(contents);
+            }
+
+            // Only deletable after the nested instance above is gone from the saved prefab.
+            AssetDatabase.DeleteAsset(BeckonGraphicPrefabPath);
+            Debug.Log("[KondoSceneBuilder] Animated cursor prefab upgraded to the variant structure " +
+                      "(root view + InactiveDot preserved; old beckon/fill children and the shared " +
+                      "BeckonGraphic prefab removed). Assign each variant's outline/fill sprites on the CursorGraphic child.");
+            return AssetDatabase.LoadAssetAtPath<GameObject>(AnimatedCursorPrefabPath).GetComponent<PointerCursorView>();
+        }
+
+        static void DestroyChildByName(Transform parent, string name)
+        {
+            Transform child = parent.Find(name);
+            if (child != null)
+                Object.DestroyImmediate(child.gameObject);
+        }
+
+        /// <summary>
+        /// Add the <see cref="AnimatedCursorGraphic"/> child with one variant group per
+        /// <see cref="CursorKind"/>. Only the BeckonForward (neutral) variant starts visible.
+        /// </summary>
+        static void AddCursorGraphic(GameObject root)
+        {
+            Material sweepMaterial = EnsureSweepFillMaterial();
+
+            var go = new GameObject("CursorGraphic", typeof(RectTransform), typeof(AnimatedCursorGraphic));
+            var rect = (RectTransform)go.transform;
+            rect.SetParent(root.transform, false);
+            rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.anchoredPosition = Vector2.zero;
+            rect.sizeDelta = new Vector2(80f, 80f);
+
+            var kinds = (CursorKind[])System.Enum.GetValues(typeof(CursorKind));
+            var variants = new AnimatedCursorGraphic.Variant[kinds.Length];
+            for (int i = 0; i < kinds.Length; i++)
+                variants[i] = BuildCursorVariant(rect, kinds[i], sweepMaterial);
+
+            var graphic = go.GetComponent<AnimatedCursorGraphic>();
+            graphic.kind = CursorKind.BeckonForward;
+            graphic.variants = variants;
+        }
+
+        static AnimatedCursorGraphic.Variant BuildCursorVariant(RectTransform parent, CursorKind kind, Material sweepMaterial)
+        {
+            var go = new GameObject(kind.ToString(), typeof(RectTransform));
+            var rect = (RectTransform)go.transform;
+            rect.SetParent(parent, false);
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = Vector2.zero;
+            rect.offsetMax = Vector2.zero;
+
+            // Per-variant defaults — which way the hard progress fill grows and which way the
+            // beckon waves travel — all re-tunable on the prefab afterwards. Investigate's long
+            // wavelength turns its sweep into a whole-sprite pulse.
+            (Image.FillMethod fillMethod, int fillOrigin, float sweepDeg, float wavelength) = kind switch
+            {
+                CursorKind.NavLeft => (Image.FillMethod.Horizontal, (int)Image.OriginHorizontal.Right, 180f, 0.5f),
+                CursorKind.NavRight => (Image.FillMethod.Horizontal, (int)Image.OriginHorizontal.Left, 0f, 0.5f),
+                CursorKind.Backup => (Image.FillMethod.Vertical, (int)Image.OriginVertical.Top, 270f, 0.5f),
+                CursorKind.Investigate => (Image.FillMethod.Vertical, (int)Image.OriginVertical.Bottom, 90f, 10f),
+                _ => (Image.FillMethod.Vertical, (int)Image.OriginVertical.Bottom, 90f, 0.5f), // BeckonForward, NavUp
+            };
+
+            // Back → front: hard progress fill, outline stroke, then the sweeping beckon fill.
+            Image progressFill = MakeStretchImage("ProgressFill", rect);
+            progressFill.type = Image.Type.Filled;
+            progressFill.fillMethod = fillMethod;
+            progressFill.fillOrigin = fillOrigin;
+            progressFill.fillAmount = 0f;
+
+            Image outline = MakeStretchImage("Outline", rect);
+
+            Image beckonImage = MakeStretchImage("BeckonFill", rect);
+            beckonImage.material = sweepMaterial;
+            var beckonFill = beckonImage.gameObject.AddComponent<SweepFillGraphic>();
+            beckonFill.sweepMaterial = sweepMaterial;
+            beckonFill.sweepDirDegrees = sweepDeg;
+            beckonFill.wavelengthUV = wavelength;
+
+            go.SetActive(kind == CursorKind.BeckonForward);
+
+            return new AnimatedCursorGraphic.Variant
+            {
+                kind = kind,
+                root = go,
+                outline = outline,
+                beckonFill = beckonFill,
+                progressFill = progressFill,
+            };
+        }
+
+        /// <summary>Inactive fallback: a plain dot shown only when this cursor is not the active user.</summary>
+        static void AddInactiveDot(GameObject root)
+        {
             Sprite knob = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Knob.psd");
             var dotGo = new GameObject("InactiveDot", typeof(RectTransform), typeof(Image));
             var dotRect = (RectTransform)dotGo.transform;
@@ -258,68 +373,33 @@ namespace Kondo.EditorTools
             dotImage.raycastTarget = false;
 
             var view = root.GetComponent<PointerCursorView>();
-            view.canvasGroup = root.GetComponent<CanvasGroup>();
-            view.fillGraphic = null; // legacy meter hidden; the beckon stack owns the progress fill now
             view.inactiveDotRect = dotRect;
             view.inactiveDotImage = dotImage;
-
-            GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, AnimatedCursorPrefabPath);
-            Object.DestroyImmediate(root);
-            return prefab.GetComponent<PointerCursorView>();
         }
 
         /// <summary>
-        /// Build (once) the shared BeckonGraphic prefab: three stacked triangle cells (outline + fill
-        /// image each, bottom → top) wired into the <see cref="BeckonGraphic"/> component. Sprites are
-        /// left unassigned for the user to drop in. Returned untouched if it already exists.
+        /// Load (or create once) the shared sweep-fill material. The prefab's serialized reference
+        /// to this material is what keeps the sweep shader included in player builds.
         /// </summary>
-        static GameObject EnsureBeckonGraphicPrefab()
+        static Material EnsureSweepFillMaterial()
         {
-            var existing = AssetDatabase.LoadAssetAtPath<GameObject>(BeckonGraphicPrefabPath);
+            var existing = AssetDatabase.LoadAssetAtPath<Material>(SweepMaterialPath);
             if (existing != null)
                 return existing;
 
-            EnsureFolder("Assets/Kondo", "Prefabs");
-
-            var root = new GameObject("BeckonGraphic", typeof(RectTransform), typeof(BeckonGraphic));
-            var rootRect = (RectTransform)root.transform;
-            rootRect.sizeDelta = new Vector2(28f, 96f);
-
-            const int maxTriangles = 3;
-            const float triSize = 28f;
-            const float triSpacing = 4f;
-            float step = triSize + triSpacing;
-            float bottomY = -(maxTriangles * triSize + (maxTriangles - 1) * triSpacing) * 0.5f + triSize * 0.5f;
-            var cells = new RectTransform[maxTriangles];
-            var outlines = new Image[maxTriangles];
-            var fills = new Image[maxTriangles];
-            var progressFills = new Image[maxTriangles];
-            for (int i = 0; i < maxTriangles; i++)
+            var shader = AssetDatabase.LoadAssetAtPath<Shader>(SweepShaderPath);
+            if (shader == null)
             {
-                var cell = new GameObject($"Triangle{i}", typeof(RectTransform));
-                var cellRect = (RectTransform)cell.transform;
-                cellRect.SetParent(rootRect, false);
-                cellRect.sizeDelta = new Vector2(triSize, triSize);
-                cellRect.anchoredPosition = new Vector2(0f, bottomY + i * step); // bottom → top
-                // Back → front: solid progress fill (behind), outline stroke, then the time-pulsing fill.
-                progressFills[i] = MakeStretchImage("ProgressFill", cellRect);
-                progressFills[i].type = Image.Type.Filled;
-                progressFills[i].fillMethod = Image.FillMethod.Vertical;
-                progressFills[i].fillOrigin = (int)Image.OriginVertical.Bottom;
-                outlines[i] = MakeStretchImage("Outline", cellRect);
-                fills[i] = MakeStretchImage("Fill", cellRect);
-                cells[i] = cellRect;
+                Debug.LogError("[KondoSceneBuilder] Sweep shader not found at " + SweepShaderPath +
+                               " — the beckon fills will render with the default UI material until it exists.");
+                return null;
             }
 
-            var beckon = root.GetComponent<BeckonGraphic>();
-            beckon.cells = cells;
-            beckon.outlines = outlines;
-            beckon.fills = fills;
-            beckon.progressFills = progressFills;
-
-            GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, BeckonGraphicPrefabPath);
-            Object.DestroyImmediate(root);
-            return prefab;
+            EnsureFolder("Assets/Kondo", "Materials");
+            var material = new Material(shader) { name = "KondoUISweepFill" };
+            AssetDatabase.CreateAsset(material, SweepMaterialPath);
+            AssetDatabase.SaveAssets();
+            return material;
         }
 
         /// <summary>A full-stretch, non-raycast UI Image child (sprite unassigned).</summary>

@@ -55,6 +55,14 @@ they double as repair tools.
   `Assets/Kondo/Slideshow/Prefabs/Slides/`.
 - **`Kondo/Upgrade Slide Prefabs`** — migrates pre-`ZoomRoot` slide prefabs to the current
   structure. Run this if a slide warns about a missing `zoomRoot`.
+- **`Kondo/Upgrade Animated Cursor Prefab`** — (re)builds `PointerCursorAnimated.prefab` to the
+  current variant structure (`AnimatedCursorGraphic` + one outline/beckon-fill/progress-fill
+  group per `CursorKind`), upgrading a pre-variant prefab in place. Run once after pulling the
+  cursor rework, then assign each variant's sprites on the prefab.
+- **`Kondo/Migrate Hotspot Cursor Kinds`** — one-time migration of the legacy
+  `isInvestigation`/`arrowPointsRight` hotspot booleans into `SlideHotspot.cursorKind`, across
+  the slide prefabs and every scene in `Assets/Scenes`. Idempotent; run once after pulling the
+  cursor rework (after the cursor prefab upgrade above).
 - **`Kondo/Setup UI Prefab Environment`** — points the prefab stage at a design-resolution
   canvas so UI prefabs render correctly when opened.
 - **`Kondo/Enable Floor Buttons`** — adds/wires the `FloorButtonTracker` on the pointing

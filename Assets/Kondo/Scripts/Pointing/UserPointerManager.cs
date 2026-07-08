@@ -148,10 +148,8 @@ namespace Kondo.Pointing
             public Vector2 MagnetUv;
             public float MagnetWeight;
             public float MagnetSetTime = float.NegativeInfinity;
-            /// <summary>Kind of hotspot currently under this cursor, written by the slideshow layer; expires if not refreshed.</summary>
-            public CursorHotspotKind HoveredHotspotKind;
-            /// <summary>Whether the hovered nav hotspot wants the beckon arrow mirrored (pointing right). Expires with the kind.</summary>
-            public bool HoveredArrowMirror;
+            /// <summary>Cursor look wanted by the hotspot aligned with this cursor, written by the slideshow layer; expires (to BeckonForward) if not refreshed.</summary>
+            public CursorKind HoveredCursorKind;
             public float HotspotKindSetTime = float.NegativeInfinity;
             public PointerCursorView View;
             public AimSample Sample;
@@ -543,11 +541,9 @@ namespace Kondo.Pointing
                 st.View.SetProximity(DepthProximity01(st));
                 st.View.SetBackoutProximity(DepthBackoutProximity01(st));
                 // Hovered hotspot kind expires like magnetism when the slideshow stops refreshing it
-                // (transitions / non-Idle), so the animated cursor drops back to its neutral state.
+                // (transitions / non-Idle), so the animated cursor drops back to its neutral variant.
                 bool kindFresh = Time.time - st.HotspotKindSetTime < 0.1f;
-                CursorHotspotKind kind = kindFresh ? st.HoveredHotspotKind : CursorHotspotKind.None;
-                st.View.SetHotspotKind(kind);
-                st.View.SetBeckonMirrored(kindFresh && st.HoveredArrowMirror);
+                st.View.SetCursorKind(kindFresh ? st.HoveredCursorKind : CursorKind.BeckonForward);
                 if (st.HasUv)
                 {
                     Vector2 shown = st.DisplayUv;
@@ -576,7 +572,7 @@ namespace Kondo.Pointing
         }
 
         /// <summary>
-        /// 0..1 back-out progress for the beckon's fill while it is flipped down (Overlay / auto-advance):
+        /// 0..1 back-out progress for the Backup cursor's fill (Overlay / auto-advance hold):
         /// 0 at (or within) the Select line, 1 at (or past) the back-out line. No body reports 0 (a dev
         /// mouse can't back out). (Wall at negative Z, so a larger z is farther from the wall.)
         /// </summary>

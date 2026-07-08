@@ -11,16 +11,21 @@ namespace Kondo.Pointing
     }
 
     /// <summary>
-    /// The kind of hotspot currently under a cursor, pushed from the slideshow hit-test to the
-    /// cursor view (e.g. to drive an animated cursor's state). Lives on the pointing side so the
-    /// cursor stays decoupled from <c>Kondo.Slideshow</c>; the slideshow maps its own hotspot tag
-    /// into this at the seam.
+    /// Which look the animated cursor shows — one visual variant per value, authored on the
+    /// cursor prefab, and the same enum tags each hotspot with the cursor it wants. Pushed from
+    /// the slideshow hit-test to the cursor view every frame; lives on the pointing side so the
+    /// cursor stays decoupled from <c>Kondo.Slideshow</c>.
     /// </summary>
-    public enum CursorHotspotKind
+    public enum CursorKind
     {
-        None,
-        Navigation,
-        Investigation,
+        [Tooltip("Neutral 'come closer' cursor: shown when no hotspot is aligned with the user.")]
+        BeckonForward = 0,
+        NavLeft,
+        NavRight,
+        NavUp,
+        [Tooltip("Step back to exit (an overlay / auto-advance hold).")]
+        Backup,
+        Investigate,
     }
 
     /// <summary>
@@ -31,7 +36,7 @@ namespace Kondo.Pointing
     {
         [Tooltip("The classic ring + growing central dot cursor.")]
         Classic,
-        [Tooltip("A prefab driven by an Animator Controller (proximity float + hotspot-kind bools).")]
+        [Tooltip("The procedural variant cursor (outline + sweeping beckon fill + hard proximity fill per CursorKind).")]
         Animated,
     }
 
