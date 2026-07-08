@@ -88,7 +88,7 @@ namespace Kondo.Slideshow
                 }
 
                 // Investigation hotspots use their own label prefab; fall back to the nav prefab if unassigned.
-                HotspotRowItem prefab = hotspot.isInvestigation && investigationRowItemPrefab != null
+                HotspotRowItem prefab = hotspot.IsInvestigation && investigationRowItemPrefab != null
                     ? investigationRowItemPrefab
                     : navRowItemPrefab;
                 HotspotRowItem item = Instantiate(prefab);
@@ -99,7 +99,7 @@ namespace Kondo.Slideshow
                 // the slot still reserves its share and the hit zone stays on the label, but the
                 // in-image graphic is the visible feedback instead.
                 item.SetFlexibleWidth(0f);
-                item.SetVisible(hotspot.isInvestigation);
+                item.SetVisible(hotspot.IsInvestigation);
 
                 items.Add(item);
                 map[hotspot] = item;

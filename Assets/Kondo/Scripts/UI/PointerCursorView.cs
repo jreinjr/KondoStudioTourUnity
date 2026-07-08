@@ -50,16 +50,10 @@ namespace Kondo.UI
         [Tooltip("Seconds to blend between active and inactive styles.")]
         [Min(0.01f)] public float styleLerpSeconds = 0.15f;
 
-        [Header("Animated Mode (procedural)")]
-        [Tooltip("Optional fill graphic (animated cursor only). Driven each frame with the hover→select " +
-                 "proximity and the hovered hotspot kind. Leave null on the classic ring/dot cursor. The " +
-                 "beckon graphic, if present, animates itself and needs no wiring here.")]
-        public FillGraphic fillGraphic;
-
         [Header("Animated Mode — inactive fallback")]
-        [Tooltip("Plain dot shown only while this cursor is inactive (a non-active user); the beckon + fill " +
-                 "are hidden then. Tinted with the Inactive Style dot color. Animated cursor only — if left " +
-                 "unwired on an animated cursor it is created automatically at runtime.")]
+        [Tooltip("Plain dot shown only while this cursor is inactive (a non-active user); the variant " +
+                 "graphic is hidden then. Tinted with the Inactive Style dot color. Animated cursor only — " +
+                 "if left unwired on an animated cursor it is created automatically at runtime.")]
         public RectTransform inactiveDotRect;
         public Image inactiveDotImage;
         [Tooltip("Diameter of the inactive dot, in canvas pixels.")]
@@ -85,32 +79,30 @@ namespace Kondo.UI
         RectTransform rect;
         RectTransform canvasRect;
         bool isActive;
-        /// <summary>True for the procedural (beckon/fill) cursor, which has no ring/dot and instead
+        /// <summary>True for the procedural variant cursor, which has no ring/dot and instead
         /// scales its whole root with the hover→select multiplier.</summary>
         bool isAnimated;
         float styleBlend;
         /// <summary>0 at the hover threshold (far), 1 at the select threshold (close); drives the inner dot's growth.</summary>
         float proximity;
-        /// <summary>0 at the select line (close), 1 at the back-out line (far); drives the beckon's fill while it is flipped down.</summary>
+        /// <summary>0 at the select line (close), 1 at the back-out line (far); drives the Backup variant's fill.</summary>
         float backoutProximity;
-        /// <summary>Kind of hotspot currently under this cursor; forwarded to the Animator in animated mode.</summary>
-        CursorHotspotKind hotspotKind = CursorHotspotKind.None;
-        /// <summary>Whether the beckon arrow is mirrored to point right (nav hotspot direction).</summary>
-        bool beckonMirror;
+        /// <summary>Cursor look wanted by the hotspot currently aligned with this cursor (BeckonForward when none).</summary>
+        CursorKind cursorKind = CursorKind.BeckonForward;
         Color userTint = Color.white;
         float trailTimer;
         readonly List<TrailGhost> ghosts = new List<TrailGhost>();
-        // The self-animating beckon stack (animated cursor only), auto-found so it's hidden while
-        // inactive without needing to be wired — it lives inside a nested prefab that's awkward to reference.
-        BeckonGraphic beckon;
+        // The variant graphic (animated cursor only), auto-found so it's hidden while inactive
+        // without needing to be wired.
+        AnimatedCursorGraphic animatedGraphic;
 
         public void Init(RectTransform canvasRect)
         {
             this.canvasRect = canvasRect;
             rect = (RectTransform)transform;
             styleBlend = 0f;
-            beckon = GetComponentInChildren<BeckonGraphic>(true);
-            isAnimated = beckon != null || fillGraphic != null;
+            animatedGraphic = GetComponentInChildren<AnimatedCursorGraphic>(true);
+            isAnimated = animatedGraphic != null;
             EnsureInactiveDot();
             ApplyStyle();
             ApplyActiveGraphicSwap();
@@ -123,7 +115,7 @@ namespace Kondo.UI
         /// </summary>
         void EnsureInactiveDot()
         {
-            if (inactiveDotRect != null || (beckon == null && fillGraphic == null))
+            if (inactiveDotRect != null || animatedGraphic == null)
                 return;
 
             var go = new GameObject("InactiveDot", typeof(RectTransform), typeof(Image));
@@ -163,14 +155,11 @@ namespace Kondo.UI
         /// <summary>Depth progress 0..1: 0 at the hover threshold (far), 1 at the select threshold (close). Grows the inner dot.</summary>
         public void SetProximity(float t01) => proximity = Mathf.Clamp01(t01);
 
-        /// <summary>Back-out progress 0..1: 0 at the select line (close), 1 at the back-out line (far). Drives the beckon's fill while it is flipped down.</summary>
+        /// <summary>Back-out progress 0..1: 0 at the select line (close), 1 at the back-out line (far). Drives the Backup variant's fill.</summary>
         public void SetBackoutProximity(float t01) => backoutProximity = Mathf.Clamp01(t01);
 
-        /// <summary>The kind of hotspot currently under this cursor (None when not hovering one). Drives the Animator in animated mode.</summary>
-        public void SetHotspotKind(CursorHotspotKind kind) => hotspotKind = kind;
-
-        /// <summary>Mirror the beckon arrow horizontally (nav hotspot pointing right instead of left). Animated cursor only.</summary>
-        public void SetBeckonMirrored(bool mirrored) => beckonMirror = mirrored;
+        /// <summary>Cursor look wanted by the aligned hotspot (BeckonForward when none). Selects the animated cursor's variant.</summary>
+        public void SetCursorKind(CursorKind kind) => cursorKind = kind;
 
         void Update()
         {
@@ -183,19 +172,20 @@ namespace Kondo.UI
         }
 
         /// <summary>
-        /// Animated cursor only: show the beckon/fill graphics while this cursor is the active user,
+        /// Animated cursor only: show the variant graphic while this cursor is the active user,
         /// and a plain dot while it is inactive. A no-op on the classic ring/dot cursor (nothing wired).
         /// </summary>
         void ApplyActiveGraphicSwap()
         {
-            // Only the animated cursor has an inactive dot; the classic ring/dot cursor leaves it null
-            // and is left untouched.
-            if (inactiveDotRect == null)
+            // Only the animated cursor has an inactive dot; the classic ring/dot cursor leaves it
+            // null and is left untouched. The isAnimated gate also covers a stale animated prefab
+            // with a dot but no variant graphic (pre-upgrade): without it the swap would hide the
+            // dot for the active user with nothing to show instead.
+            if (!isAnimated || inactiveDotRect == null)
                 return;
 
-            // Active user: the beckon + fill are shown. Inactive: hide both and show the plain dot instead.
-            SetGoActive(beckon != null ? beckon.gameObject : null, isActive);
-            SetGoActive(fillGraphic != null ? fillGraphic.gameObject : null, isActive);
+            // Active user: the variant graphic is shown. Inactive: hide it and show the plain dot instead.
+            SetGoActive(animatedGraphic != null ? animatedGraphic.gameObject : null, isActive);
             if (inactiveDotRect.gameObject.activeSelf == isActive)
                 inactiveDotRect.gameObject.SetActive(!isActive);
         }
@@ -235,22 +225,16 @@ namespace Kondo.UI
 
         void DriveAnimated()
         {
-            // The beckon stack drives its own progress fill (bottom→top solid fill) from proximity,
-            // and mirrors its arrow left/right per the hovered nav hotspot. While flipped down
-            // (Overlay / auto-advance), it instead fills on back-out progress: empty at the select
-            // line, full at the back-out line, so the fill tracks the user's step-back to exit.
-            if (beckon != null)
-            {
-                beckon.SetProximity(BeckonGraphic.PointingDown ? backoutProximity : proximity);
-                beckon.SetMirrored(beckonMirror);
-            }
-            // The legacy proximity meter is hidden/unwired on the current cursor, but keep driving it
-            // when present so older prefabs still work.
-            if (fillGraphic != null)
-            {
-                fillGraphic.SetProximity(proximity);
-                fillGraphic.SetKind(hotspotKind);
-            }
+            // Inactive cursors have the variant graphic deactivated (ApplyActiveGraphicSwap), so
+            // there is nothing to drive; OnEnable re-applies state when the cursor becomes active.
+            if (animatedGraphic == null || !isActive)
+                return;
+            // Backup mode (Overlay / auto-advance hold) overrides the hotspot's kind: the Backup
+            // variant shows and its hard fill tracks back-out progress — empty at the select line,
+            // full at the back-out line — so the fill follows the user's step-back to exit.
+            bool backup = AnimatedCursorGraphic.BackupMode;
+            animatedGraphic.SetKind(backup ? CursorKind.Backup : cursorKind);
+            animatedGraphic.SetProgress01(backup ? backoutProximity : proximity);
         }
 
         void ApplyStyle()
@@ -276,8 +260,7 @@ namespace Kondo.UI
 
             // Animated cursor: no ring/dot to resize, so drive the overall size by scaling the whole
             // root with the same hover→select multiplier. Blend it out to 1 while inactive so the plain
-            // inactive-fallback dot keeps its authored size. The beckon's point-down flip lives on its
-            // own child transform, so it composes with this root scale untouched.
+            // inactive-fallback dot keeps its authored size.
             if (isAnimated && rect != null)
                 rect.localScale = Vector3.one * Mathf.Lerp(1f, overallScale, styleBlend);
 

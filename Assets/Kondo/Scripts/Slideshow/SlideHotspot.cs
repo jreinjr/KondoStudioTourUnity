@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.UI;
+using Kondo.Pointing;
 
 namespace Kondo.Slideshow
 {
@@ -24,18 +25,20 @@ namespace Kondo.Slideshow
         public DwellIndicator indicator;
 
         [Header("Hotspot Type")]
-        [Tooltip("Unchecked = Navigation (moves the tour to another slide); checked = Investigation " +
-                 "(a closer look, typically an in-slide overlay). This tag drives the bottom-row label " +
-                 "prefab used for this option, whether that label is drawn (navigation labels are " +
-                 "invisible spacers — the in-image graphic is their visible feedback), and is reported " +
-                 "to the cursor (e.g. to switch an animated cursor's look) — it does NOT change firing " +
-                 "behavior, which stays driven by 'action'.")]
-        public bool isInvestigation;
+        [Tooltip("The cursor look shown while this option is the one aligned with the user: a directional " +
+                 "beckon (NavLeft/NavRight/NavUp), Investigate, etc. Investigate also drives the bottom-row " +
+                 "label prefab used for this option and whether that label is drawn (navigation labels are " +
+                 "invisible spacers — the in-image graphic is their visible feedback). It does NOT change " +
+                 "firing behavior, which stays driven by 'action'.")]
+        public CursorKind cursorKind = CursorKind.NavLeft;
 
-        [Tooltip("Navigation only: point the cursor's beckon arrow right (checked) instead of left (unchecked). " +
-                 "This only mirrors the arrow horizontally — it is independent of the label's Fill Direction and " +
-                 "does not affect the beckon's bottom→top progress fill.")]
-        public bool arrowPointsRight;
+        // Legacy hotspot-type flags, superseded by cursorKind. Consumed & cleared by the
+        // 'Kondo/Migrate Hotspot Cursor Kinds' menu; nothing else reads them.
+        [HideInInspector] public bool isInvestigation;
+        [HideInInspector] public bool arrowPointsRight;
+
+        /// <summary>Investigation-flavored option (drives the bottom-row label prefab + visibility).</summary>
+        public bool IsInvestigation => cursorKind == CursorKind.Investigate;
 
         [Header("Row Placeholder")]
         [Tooltip("Make this a blank, non-interactive bottom-row spacer: it reserves a slot in the selection row " +
@@ -282,6 +285,9 @@ namespace Kondo.Slideshow
                 image = GetComponent<Image>();
             if (action == HotspotAction.Transition && overlayElements != null && overlayElements.Length > 0)
                 Debug.LogWarning($"[SlideHotspot] {name}: overlay elements are assigned but the action is Transition — they will never show. Did you mean ShowOverlay?", this);
+            if (cursorKind == CursorKind.Backup)
+                Debug.LogWarning($"[SlideHotspot] {name}: Backup is the cursor's global step-back state (overlays / auto-advance holds drive it) — " +
+                                 "authored on a hotspot it shows the step-back look while the fill still tracks approach, an inverted cue. Pick a Nav/Investigate kind.", this);
             ApplyStyle();
         }
 
@@ -298,7 +304,7 @@ namespace Kondo.Slideshow
             float worldRadius = Radius * transform.lossyScale.x;
             UnityEditor.Handles.color = Color.cyan;
             UnityEditor.Handles.DrawWireDisc(world, Vector3.forward, worldRadius);
-            string kind = isInvestigation ? "investigation" : "navigation";
+            string kind = cursorKind.ToString();
             string caption = action == HotspotAction.ShowOverlay
                 ? $"[{kind}] overlay: {DisplayLabel}"
                 : target != null && target.targetSlide != null

@@ -365,8 +365,8 @@ namespace Kondo.Slideshow
             // Only pull the cursor toward a hotspot when hovering actually counts (Hover/Select).
             // Floor mode drives no cursor, so neither magnetism nor the hotspot kind apply.
             ApplyHotspotMagnetism(!floorMode && highlightEnabled ? skeletonHovered : null, skeletonHoverDist);
-            // Tell the active cursor which kind of hotspot it is over (drives the animated cursor).
-            ApplyCursorHotspotKind(!floorMode && highlightEnabled ? pointed : null);
+            // Tell the active cursor which look the aligned hotspot wants (drives the animated cursor).
+            ApplyCursorKind(!floorMode && highlightEnabled ? pointed : null);
 
             for (int i = 0; i < hotspots.Count; i++)
             {
@@ -599,22 +599,18 @@ namespace Kondo.Slideshow
         }
 
         /// <summary>
-        /// Report the hovered hotspot's kind (navigation/investigation) to the active user's
-        /// cursor. This is the only place the slideshow's per-hotspot tag maps into the
-        /// pointing-side <see cref="CursorHotspotKind"/>; the manager expires it if we stop
+        /// Report the aligned hotspot's <see cref="CursorKind"/> to the active user's cursor
+        /// (BeckonForward when nothing is aligned). This is the only place the slideshow's
+        /// per-hotspot tag reaches the pointing side; the manager expires it if we stop
         /// refreshing it (e.g. during a transition), mirroring the magnetism channel.
         /// </summary>
-        void ApplyCursorHotspotKind(SlideHotspot hotspot)
+        void ApplyCursorKind(SlideHotspot hotspot)
         {
             if (pointers == null || pointers.pointerManager == null)
                 return;
             if (!pointers.pointerManager.States.TryGetValue(pointers.pointerManager.ActiveUserId, out var st))
                 return;
-            st.HoveredHotspotKind = hotspot == null
-                ? CursorHotspotKind.None
-                : hotspot.isInvestigation ? CursorHotspotKind.Investigation : CursorHotspotKind.Navigation;
-            // Nav hotspots can point the beckon arrow right; investigation/none leave it at the default (left).
-            st.HoveredArrowMirror = hotspot != null && !hotspot.isInvestigation && hotspot.arrowPointsRight;
+            st.HoveredCursorKind = hotspot == null ? CursorKind.BeckonForward : hotspot.cursorKind;
             st.HotspotKindSetTime = Time.time;
         }
 
@@ -636,7 +632,7 @@ namespace Kondo.Slideshow
                     break;
                 }
             state = SlideshowState.OverlayShowing;
-            Kondo.UI.BeckonGraphic.SetPointingDown(true); // flip the cursor's beckon to point down for the duration of the overlay
+            Kondo.UI.AnimatedCursorGraphic.SetBackupMode(true); // show the Backup cursor (step back to exit) for the duration of the overlay
             activeSelector?.SetVisible(false);
             helperText?.SetVisible(false);
             Slide slide = currentSlide;
@@ -1054,9 +1050,9 @@ namespace Kondo.Slideshow
                     Debug.LogWarning($"[SlideshowController] Slide '{currentSlide.name}' has {hotspotCount} hotspots " +
                                      $"but there are {floorButtons.Count} floor buttons — extra buttons/hotspots are inert.", currentSlide);
             }
-            // Auto-advance slides are functional overlays (timed hold + step-back back-out), so their
-            // beckon points down for the duration just like ShowOverlay; every other slide points up.
-            Kondo.UI.BeckonGraphic.SetPointingDown(currentSlide.AutoAdvanceTarget != null);
+            // Auto-advance slides are functional overlays (timed hold + step-back back-out), so they
+            // show the Backup cursor for the duration just like ShowOverlay; every other slide clears it.
+            Kondo.UI.AnimatedCursorGraphic.SetBackupMode(currentSlide.AutoAdvanceTarget != null);
             idleEnteredTime = Time.time; // start the TimedDebounce window for the new slide
             autoBackoutEngaged = false;  // re-arm the auto-advance back-out latch for the new slide
             if (!asleep)

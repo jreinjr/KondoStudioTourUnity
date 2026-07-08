@@ -141,13 +141,7 @@ namespace Kondo.EditorTools
         public static void UpgradeSlidePrefabs()
         {
             int upgraded = 0;
-            var paths = new System.Collections.Generic.List<string>();
-            if (AssetDatabase.LoadAssetAtPath<GameObject>(SlideTemplatePrefabPath) != null)
-                paths.Add(SlideTemplatePrefabPath);
-            if (AssetDatabase.IsValidFolder(SlidesPrefabFolder))
-                foreach (string guid in AssetDatabase.FindAssets("t:Prefab", new[] { SlidesPrefabFolder }))
-                    paths.Add(AssetDatabase.GUIDToAssetPath(guid));
-
+            var paths = SlidePrefabPaths();
             foreach (string path in paths)
             {
                 GameObject contents = PrefabUtility.LoadPrefabContents(path);
@@ -166,6 +160,160 @@ namespace Kondo.EditorTools
                 }
             }
             Debug.Log($"[KondoSlideshowBuilder] Slide prefab upgrade complete — {upgraded} of {paths.Count} prefab(s) modified.");
+        }
+
+        /// <summary>
+        /// One-time migration of the legacy hotspot-type booleans (isInvestigation /
+        /// arrowPointsRight) into <see cref="SlideHotspot.cursorKind"/>: investigation →
+        /// Investigate, navigation → NavRight/NavLeft per the arrow flag. Covers the slide
+        /// prefabs (template + Slides folder) AND every scene under Assets/Scenes, because
+        /// scenes carry per-instance overrides of the legacy bools. A scene instance only gets
+        /// its own cursorKind override where its effective legacy value disagrees with its
+        /// source prefab's, so prefab inheritance is preserved. Clears the legacy bools as it
+        /// goes; re-running is a no-op.
+        /// </summary>
+        [MenuItem("Kondo/Migrate Hotspot Cursor Kinds")]
+        public static void MigrateHotspotCursorKinds()
+        {
+            // Scenes MUST migrate before the prefabs: the per-instance decisions compare against
+            // the prefabs' PRE-migration values (see MigrateSceneHotspot). If the scene pass
+            // can't run, nothing else may either — a prefab-only migration would destroy the
+            // baseline those comparisons need on a later re-run.
+            if (!TryMigrateSceneHotspots(out int sceneHotspots))
+            {
+                Debug.LogWarning("[KondoSlideshowBuilder] Hotspot migration aborted (unsaved scene changes) — nothing was modified.");
+                return;
+            }
+            int prefabHotspots = MigratePrefabHotspots();
+            Debug.Log("[KondoSlideshowBuilder] Hotspot cursor-kind migration complete — " +
+                      $"{prefabHotspots} prefab hotspot(s) and {sceneHotspots} scene hotspot(s) updated.");
+        }
+
+        static CursorKind MapLegacyKind(bool investigation, bool pointsRight) =>
+            investigation ? CursorKind.Investigate
+            : pointsRight ? CursorKind.NavRight
+            : CursorKind.NavLeft;
+
+        /// <summary>The show's slide prefabs: the base template plus everything in the Slides folder.</summary>
+        static System.Collections.Generic.List<string> SlidePrefabPaths()
+        {
+            var paths = new System.Collections.Generic.List<string>();
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(SlideTemplatePrefabPath) != null)
+                paths.Add(SlideTemplatePrefabPath);
+            if (AssetDatabase.IsValidFolder(SlidesPrefabFolder))
+                foreach (string guid in AssetDatabase.FindAssets("t:Prefab", new[] { SlidesPrefabFolder }))
+                    paths.Add(AssetDatabase.GUIDToAssetPath(guid));
+            return paths;
+        }
+
+        static int MigratePrefabHotspots()
+        {
+            int migrated = 0;
+            foreach (string path in SlidePrefabPaths())
+            {
+                GameObject contents = PrefabUtility.LoadPrefabContents(path);
+                try
+                {
+                    int changed = 0;
+                    foreach (SlideHotspot h in contents.GetComponentsInChildren<SlideHotspot>(true))
+                    {
+                        // Both-false already maps to the NavLeft field default — nothing to record.
+                        if (!h.isInvestigation && !h.arrowPointsRight)
+                            continue;
+                        // SerializedObject, not direct field writes: the hotspots are nested
+                        // Hotspot.prefab instances, whose direct writes SaveAsPrefabAsset would
+                        // silently drop instead of recording as instance overrides.
+                        var so = new SerializedObject(h);
+                        so.FindProperty("cursorKind").intValue =
+                            (int)MapLegacyKind(h.isInvestigation, h.arrowPointsRight);
+                        so.FindProperty("isInvestigation").boolValue = false;
+                        so.FindProperty("arrowPointsRight").boolValue = false;
+                        so.ApplyModifiedPropertiesWithoutUndo();
+                        changed++;
+                    }
+                    if (changed > 0)
+                    {
+                        PrefabUtility.SaveAsPrefabAsset(contents, path);
+                        migrated += changed;
+                        Debug.Log($"[KondoSlideshowBuilder] Migrated {changed} hotspot(s) in {path}");
+                    }
+                }
+                finally
+                {
+                    PrefabUtility.UnloadPrefabContents(contents);
+                }
+            }
+            return migrated;
+        }
+
+        /// <summary>False = aborted (user cancelled the save-scenes dialog); nothing was modified.</summary>
+        static bool TryMigrateSceneHotspots(out int migrated)
+        {
+            migrated = 0;
+            SceneSetup[] setup = EditorSceneManager.GetSceneManagerSetup();
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+                return false;
+
+            try
+            {
+                foreach (string guid in AssetDatabase.FindAssets("t:Scene", new[] { "Assets/Scenes" }))
+                {
+                    string path = AssetDatabase.GUIDToAssetPath(guid);
+                    var scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
+                    int changed = 0;
+                    foreach (SlideHotspot h in Object.FindObjectsByType<SlideHotspot>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                        if (MigrateSceneHotspot(h))
+                            changed++;
+                    if (changed > 0)
+                    {
+                        EditorSceneManager.MarkSceneDirty(scene);
+                        EditorSceneManager.SaveScene(scene);
+                        migrated += changed;
+                        Debug.Log($"[KondoSlideshowBuilder] Migrated {changed} hotspot(s) in {path}");
+                    }
+                }
+            }
+            finally
+            {
+                if (setup != null && setup.Length > 0)
+                    EditorSceneManager.RestoreSceneManagerSetup(setup);
+            }
+            return true;
+        }
+
+        static bool MigrateSceneHotspot(SlideHotspot h)
+        {
+            CursorKind mapped = MapLegacyKind(h.isInvestigation, h.arrowPointsRight);
+            SlideHotspot source = PrefabUtility.GetCorrespondingObjectFromSource(h);
+            bool needsKind;
+            bool clearLegacy;
+            if (source != null)
+            {
+                // A prefab instance only needs its own cursorKind where its effective legacy value
+                // disagrees with its source prefab's — agreement is covered by the prefab pass,
+                // which runs AFTER this one, while the source still carries its pre-migration
+                // values. This keeps inheriting instances inheriting (including through overrides
+                // that flip a prefab's value in either direction).
+                needsKind = mapped != MapLegacyKind(source.isInvestigation, source.arrowPointsRight);
+                clearLegacy = h.isInvestigation != source.isInvestigation
+                           || h.arrowPointsRight != source.arrowPointsRight;
+            }
+            else
+            {
+                needsKind = (h.isInvestigation || h.arrowPointsRight) && mapped != h.cursorKind;
+                clearLegacy = h.isInvestigation || h.arrowPointsRight;
+            }
+            if (!needsKind && !clearLegacy)
+                return false;
+
+            // SerializedObject so prefab instances record these as instance overrides.
+            var so = new SerializedObject(h);
+            if (needsKind)
+                so.FindProperty("cursorKind").intValue = (int)mapped;
+            so.FindProperty("isInvestigation").boolValue = false;
+            so.FindProperty("arrowPointsRight").boolValue = false;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            return true;
         }
 
         static bool UpgradeSlideContents(GameObject root)
