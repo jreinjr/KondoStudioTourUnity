@@ -12,10 +12,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: dc09100d02bdd6f49b25c528c09cc40a, type: 3}
   m_Name: DefaultSlideshowStyle
   m_EditorClassIdentifier: Assembly-CSharp::Kondo.Slideshow.SlideshowStyle
-  hotspotColor: {r: 1, g: 1, b: 1, a: 0.39607844}
+  hotspotColor: {r: 1, g: 1, b: 1, a: 0.9372549}
   hotspotIdleAlpha: 0
-  hotspotHoverMaxAlpha: 0.77
-  investigationPreviewAlpha: 0.55
+  hotspotHoverMaxAlpha: 0.953
+  investigationPreviewAlpha: 0.773
   hotspotRadius: 2500
   dwellSeconds: 0.05
   dwellDecayMultiplier: 2
@@ -59,7 +59,7 @@ MonoBehaviour:
   textBackgroundColor: {r: 0, g: 0, b: 0, a: 0.89411765}
   textBackgroundPadding: {x: 24, y: 16}
   maskTint: {r: 0, g: 0, b: 0, a: 0.7882353}
-  overlayDurationSeconds: 12
+  overlayDurationSeconds: 16
   backoutMinSeconds: 4
   overlayZoomScale: 1.1
   overlayZoomSeconds: 1.6
@@ -68,7 +68,7 @@ MonoBehaviour:
   fadeThroughBlackSeconds: 1
   crossfadeSeconds: 1
   videoPrepTimeoutSeconds: 3
-  sleepTimeoutSeconds: 30
+  sleepTimeoutSeconds: 45
   mouseActiveSeconds: 4
   mouseMoveThresholdPixels: 2
   rowBottomMarginDesign: 0

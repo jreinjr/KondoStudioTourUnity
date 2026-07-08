@@ -128,7 +128,7 @@ MonoBehaviour:
   aimCsvFlushIntervalSeconds: 1
   interactionModel: 1
   hotspotMode: 1
-  wakeOnHoverZone: 0
+  wakeOnHoverZone: 1
   wakeOnSelectZone: 0
   wakeOnButtonPress: 1
   wakeOnButtonHover: 1
