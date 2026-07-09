@@ -8,9 +8,9 @@ namespace Kondo.Slideshow
     /// Floor-plan graphic highlighting the room the current slide belongs to: a static
     /// floorplan image with one exactly-overlaid fill sprite per <see cref="SlideRoom"/>,
     /// the active room's fill at <see cref="SlideshowStyle.minimapFillOpacity"/>, the rest
-    /// at 0. The <see cref="SlideshowController"/> owns room and visibility (updated only
-    /// when a slide settles into Idle, so same-room transitions show no change; hidden
-    /// while asleep, during overlays, and on slides tagged <see cref="SlideRoom.None"/>).
+    /// at 0. The <see cref="SlideshowController"/> owns room and visibility (hidden while
+    /// asleep, during transitions and overlays, and on slides tagged
+    /// <see cref="SlideRoom.None"/>; re-shown when a slide settles into Idle).
     /// All fades ease toward their targets in Update, mirroring
     /// <see cref="SlideshowHelperText"/> — deliberately not <see cref="Fading.Fade"/>.
     /// </summary>

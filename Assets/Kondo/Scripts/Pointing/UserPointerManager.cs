@@ -47,14 +47,16 @@ namespace Kondo.Pointing
         public float RoomXAtRightEdgeMeters => venue != null ? venue.roomXAtRightEdgeMeters : 1.5f;
 
         /// <summary>
-        /// True for the horizontal-only modes where the cursor's vertical position encodes the
-        /// user's depth (rising as they approach) rather than aim. Hotspot hover should match on
-        /// horizontal alignment only in these modes — the cursor never vertically coincides with a
-        /// hotspot until it has risen all the way to the Select line.
+        /// True for the horizontal-only modes where the cursor's lateral position is the whole
+        /// aim signal — the vertical either encodes the user's depth (rising as they approach)
+        /// or glides along the slide's hotspot points (SpineHotspotLerp) — so it never reliably
+        /// coincides with a hotspot. Hotspot hover matches on horizontal position alone in
+        /// these modes.
         /// </summary>
         public bool IsHorizontalPointing =>
             pointingMode == PointingMode.SpineHorizontal || pointingMode == PointingMode.JointBoundsCenter
-            || pointingMode == PointingMode.MouseOverrideWithDistance;
+            || pointingMode == PointingMode.MouseOverrideWithDistance
+            || pointingMode == PointingMode.SpineHotspotLerp;
 
         /// <summary>
         /// True for the development mouse-override modes, where the synthetic mouse cursor IS the
@@ -307,7 +309,8 @@ namespace Kondo.Pointing
                 }
 
                 st.Sample = st.Solver.Update(new PointingFrame(user, dt, roomFromSensor, screen, maxHoverZ, maxSelectZ,
-                                                               RoomXAtLeftEdgeMeters, RoomXAtRightEdgeMeters, lerpPoints));
+                                                               RoomXAtLeftEdgeMeters, RoomXAtRightEdgeMeters, lerpPoints,
+                                                               kv.Key == ActiveUserId));
                 st.HasBody = st.Solver.HasBody;
                 st.BodyPosition = st.Solver.BodyPosition;
 

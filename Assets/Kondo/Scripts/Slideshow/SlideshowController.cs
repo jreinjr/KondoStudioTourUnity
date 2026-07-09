@@ -106,10 +106,12 @@ namespace Kondo.Slideshow
         SlideshowState state;
         float idleEnteredTime; // when the current slide became interactive (TimedDebounce guard)
         bool autoBackoutEngaged; // the active user has been within the back-out line since this idle began
+        bool depthRearmPending; // DepthZones step-off rearm: latched on slide entry, held until the active user is seen back past the back-out line (or nothing supplies a real body)
         bool asleep; // showing the screensaver: Idle but dormant (no hotspots/auto-advance; polls wake triggers instead)
         float lastEngagementTime; // last Idle frame any engagement signal was true; base of the sleep timer
         readonly HashSet<SlideHotspot> hovered = new HashSet<SlideHotspot>();
         readonly List<Vector2> hotspotLerpScratch = new List<Vector2>(); // reused UV buffer for PushHotspotLerpPoints
+        readonly List<SlideHotspot> columnScratch = new List<SlideHotspot>(); // reused interactable-hotspot buffer for column hover
 
         readonly InImageHotspotSelector inImageSelector = new InImageHotspotSelector();
         IHotspotSelector activeSelector;
@@ -270,6 +272,16 @@ namespace Kondo.Slideshow
             bool highlightEnabled = zone != InteractionZone.None;
             bool dwellEnabled = zone == InteractionZone.Select;
 
+            // Step-off rearm (DepthZones' analog of the floor-pad arming): latched by EnterIdle,
+            // held until the active user is seen back past the back-out line. No tracked body — or
+            // the plain MouseOverride mode, whose synthetic body is pinned at z=0 — counts as
+            // rearmed (a dev mouse can't step off; matches the floor buttons' no-body semantics).
+            if (depthRearmPending && (interactionModel != InteractionModel.DepthZones
+                                      || !hasBody
+                                      || pm.pointingMode == PointingMode.MouseOverride
+                                      || activeBody.BodyPosition.z >= pm.MaxBackoutZ))
+                depthRearmPending = false;
+
             // Navigation guard: stop a cursor parked over the same spot from re-triggering the
             // freshly loaded slide. TimedDebounce holds dwell off for a window after the slide
             // became interactive; RequireReentry (handled per-hotspot in UpdateHover) holds dwell
@@ -278,8 +290,19 @@ namespace Kondo.Slideshow
             bool requireRelease = style.navigationGuard == NavigationGuardMode.RequireReentry;
             bool debounceClosed = style.navigationGuard == NavigationGuardMode.TimedDebounce &&
                                   Time.time - idleEnteredTime < style.navigationDebounceSeconds;
-            if (debounceClosed)
+            if (debounceClosed || depthRearmPending)
+            {
                 dwellEnabled = false;
+                highlightEnabled = false; // non-interactable window: no preview highlight either
+            }
+
+            // While the step-off rearm is the only gate left (debounce done), coach the step-back
+            // with the Backup cursor; its fill already tracks DepthBackoutProximity01. ORed with
+            // the auto-advance condition EnterIdle set so this per-frame write can't stomp it;
+            // depthRearmPending is never latched in FloorButtons mode, so there it rewrites
+            // EnterIdle's value unchanged.
+            Kondo.UI.AnimatedCursorGraphic.SetBackupMode(
+                currentSlide.AutoAdvanceTarget != null || (depthRearmPending && !debounceClosed));
 
             var screenPoints = pointers != null ? pointers.ScreenPoints : null;
 
@@ -289,18 +312,28 @@ namespace Kondo.Slideshow
             SlideHotspot prepCandidate = null;
             float bestDwell = 0f;
 
-            // Each pointer hovers at most one hotspot: the nearest point within radius.
-            // An already-hovered hotspot keeps its hover out to radius × the exit
-            // multiplier (hysteresis), so edge jitter doesn't reset the dwell.
+            // Each pointer hovers at most one hotspot. Two selection schemes:
+            //  • Horizontal-only pointing: the screen splits into one equal-width column per
+            //    interactable hotspot (the same (i+0.5)/n zones the SpineHotspotLerp cursor
+            //    glides between) and the pointer's X alone picks the column, so some hotspot
+            //    is always hovered. The already-hovered hotspot's column is widened by the
+            //    exit multiplier so boundary jitter doesn't flap the dwell between neighbors.
+            //  • 2D pointing: the nearest zone point within radius; an already-hovered hotspot
+            //    keeps its hover out to radius × the exit multiplier (hysteresis).
             hovered.Clear();
             SlideHotspot skeletonHovered = null;
             SlideHotspot mouseHovered = null;
             float skeletonHoverDist = 0f;
-            // In horizontal-only pointing the cursor's vertical position encodes depth (it rises as
-            // the user approaches), so it never vertically coincides with a hotspot until it has
-            // risen to the Select line. Match hover on horizontal alignment alone so a hotspot
-            // highlights the moment the user is laterally lined up and starts to approach.
             bool horizontalHover = pm != null && pm.IsHorizontalPointing;
+            if (horizontalHover)
+            {
+                // Interactable hotspots in hierarchy order — the same order PushHotspotLerpPoints
+                // feeds the lerp cursor, so the hovered column is the zone the cursor glides in.
+                columnScratch.Clear();
+                foreach (SlideHotspot hotspot in currentSlide.Hotspots)
+                    if (hotspot.IsInteractable)
+                        columnScratch.Add(hotspot);
+            }
             if (screenPoints != null)
             {
                 for (int i = 0; i < screenPoints.Count; i++)
@@ -311,20 +344,45 @@ namespace Kondo.Slideshow
                         continue;
                     SlideHotspot nearest = null;
                     float nearestDist = float.MaxValue;
-                    foreach (SlideHotspot hotspot in currentSlide.Hotspots)
+                    if (horizontalHover)
                     {
-                        if (!hotspot.IsInteractable)
-                            continue; // blank row spacers are never hovered
-                        float radius = activeSelector.ZoneRadius(hotspot)
-                                     * (hotspot.IsHovered ? style.hotspotExitRadiusMultiplier : 1f);
-                        Vector2 zonePoint = activeSelector.ZonePoint(hotspot);
-                        float dist = horizontalHover
-                            ? Mathf.Abs(screenPoints[i].x - zonePoint.x)
-                            : Vector2.Distance(screenPoints[i], zonePoint);
-                        if (dist <= radius && dist < nearestDist)
+                        int n = columnScratch.Count;
+                        if (n > 0)
                         {
-                            nearestDist = dist;
-                            nearest = hotspot;
+                            float x = screenPoints[i].x;
+                            float colWidth = Screen.width / (float)n;
+                            int col = Mathf.Clamp((int)(x / colWidth), 0, n - 1);
+                            nearest = columnScratch[col];
+                            // Stickiness: an adjacent column that is already hovered keeps the
+                            // pointer until X clears its column widened by the exit multiplier.
+                            float slack = (style.hotspotExitRadiusMultiplier - 1f) * colWidth * 0.5f;
+                            for (int c = 0; c < n; c++)
+                            {
+                                if (c == col || !columnScratch[c].IsHovered)
+                                    continue;
+                                if (x >= c * colWidth - slack && x <= (c + 1) * colWidth + slack)
+                                {
+                                    nearest = columnScratch[c];
+                                    break;
+                                }
+                            }
+                            nearestDist = Mathf.Abs(x - activeSelector.ZonePoint(nearest).x);
+                        }
+                    }
+                    else
+                    {
+                        foreach (SlideHotspot hotspot in currentSlide.Hotspots)
+                        {
+                            if (!hotspot.IsInteractable)
+                                continue; // blank row spacers are never hovered
+                            float radius = activeSelector.ZoneRadius(hotspot)
+                                         * (hotspot.IsHovered ? style.hotspotExitRadiusMultiplier : 1f);
+                            float dist = Vector2.Distance(screenPoints[i], activeSelector.ZonePoint(hotspot));
+                            if (dist <= radius && dist < nearestDist)
+                            {
+                                nearestDist = dist;
+                                nearest = hotspot;
+                            }
                         }
                     }
                     if (nearest != null)
@@ -857,6 +915,7 @@ namespace Kondo.Slideshow
             pendingFromHotspot = from;
             activeSelector?.SetVisible(false);
             helperText?.SetVisible(false);
+            minimap?.SetVisible(false); // restored by EnterIdle when the transition lands
             currentSlide.CancelAutoAdvance();
 
             if (target.kind == TransitionKind.Video)
@@ -1079,6 +1138,10 @@ namespace Kondo.Slideshow
                     Debug.LogWarning($"[SlideshowController] Slide '{currentSlide.name}' has {hotspotCount} hotspots " +
                                      $"but there are {floorButtons.Count} floor buttons — extra buttons/hotspots are inert.", currentSlide);
             }
+            // DepthZones counterpart of RearmAll: whoever is still standing inside the back-out
+            // line when this slide loads must be seen back past it before hotspots re-arm.
+            // Self-clears on the first Idle frame when nobody is close (or nothing tracks a body).
+            depthRearmPending = interactionModel == InteractionModel.DepthZones;
             // Auto-advance slides are functional overlays (timed hold + step-back back-out), so they
             // show the Backup cursor for the duration just like ShowOverlay; every other slide clears it.
             Kondo.UI.AnimatedCursorGraphic.SetBackupMode(currentSlide.AutoAdvanceTarget != null);
@@ -1107,8 +1170,8 @@ namespace Kondo.Slideshow
             // Only coach when there's something to choose.
             helperText?.SetVisible(!asleep && currentSlide.Hotspots != null && currentSlide.Hotspots.Count > 0);
 
-            // Fills hold their last state through transitions (deliberately no BeginTransition
-            // hook), so same-room navigation shows no minimap change.
+            // BeginTransition hid the whole minimap; fade it back in on the landing slide's
+            // room. Fills keep their last state while hidden, so it reappears already correct.
             if (minimap != null)
             {
                 minimap.ShowRoom(asleep ? SlideRoom.None : currentSlide.room);

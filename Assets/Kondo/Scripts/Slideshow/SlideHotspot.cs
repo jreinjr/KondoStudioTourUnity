@@ -47,6 +47,16 @@ namespace Kondo.Slideshow
                  "the two real hotspots. In the in-image selection mode it is simply invisible and inert.")]
         public bool isPlaceholder;
 
+        [Header("Visibility")]
+        [Tooltip("Pin this hotspot's bottom-row label (the on-screen floor button) at zero opacity. The label " +
+                 "object keeps its layout slot and the hotspot still hovers/fires — it just draws nothing, like " +
+                 "a navigation label. Only matters for Investigate hotspots (nav labels are already invisible).")]
+        public bool hideFloorButton;
+        [Tooltip("Pin the in-image highlight graphic at zero opacity (via its CanvasGroup, so the in-image dwell " +
+                 "ring hides with it). The hotspot stays fully interactive: hover, dwell, firing, and the " +
+                 "bottom-row label feedback are unchanged.")]
+        public bool hideInImageOverlayGraphic;
+
         [Header("Hover Point")]
         [Tooltip("Hover point in normalized rect coordinates (0..1, bottom-left origin). Drag the scene-view handle.")]
         public Vector2 point = new Vector2(0.5f, 0.5f);
@@ -138,8 +148,12 @@ namespace Kondo.Slideshow
 
         float DwellSeconds => overrideDwell || style == null ? dwellSecondsOverride : style.dwellSeconds;
 
-        /// <summary>Resting CanvasGroup alpha: the style's idle alpha, or 0 for an invisible placeholder.</summary>
-        public float IdleAlpha => isPlaceholder ? 0f : (style != null ? style.hotspotIdleAlpha : 0.25f);
+        /// <summary>
+        /// Resting CanvasGroup alpha: the style's idle alpha, or 0 for an invisible placeholder or a
+        /// hidden in-image graphic. Every resting alpha write (ApplyStyle, ResetDwell, the controller's
+        /// overlay-close fade) funnels through this, so hideInImageOverlayGraphic holds there for free.
+        /// </summary>
+        public float IdleAlpha => isPlaceholder || hideInImageOverlayGraphic ? 0f : (style != null ? style.hotspotIdleAlpha : 0.25f);
 
         /// <summary>The hover point in world space (overlay canvas world == screen pixels at scale 1).</summary>
         public Vector3 PointWorld
@@ -222,8 +236,10 @@ namespace Kondo.Slideshow
                     : preview;
             else
                 alpha = Mathf.Lerp(hovered ? preview : IdleAlpha, max, blend);
+            // hideInImageOverlayGraphic pins the graphic invisible but the dwell/highlight
+            // bookkeeping above stays live — the bottom-row label feedback and firing depend on it.
             if (group != null)
-                group.alpha = alpha;
+                group.alpha = hideInImageOverlayGraphic ? 0f : alpha;
             if (indicator != null && DriveIndicator)
                 indicator.SetProgress(dwell01);
 

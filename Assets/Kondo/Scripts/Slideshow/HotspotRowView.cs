@@ -97,9 +97,10 @@ namespace Kondo.Slideshow
                 item.Init(style, hotspot.DisplayLabel, hotspot.fillDirection);
                 // All labels flex to equal width. Navigation labels are hidden (invisible spacers):
                 // the slot still reserves its share and the hit zone stays on the label, but the
-                // in-image graphic is the visible feedback instead.
+                // in-image graphic is the visible feedback instead. hideFloorButton hides an
+                // Investigate label the same way — slot and hit zone stay, nothing draws.
                 item.SetFlexibleWidth(0f);
-                item.SetVisible(hotspot.IsInvestigation);
+                item.SetVisible(hotspot.IsInvestigation && !hotspot.hideFloorButton);
 
                 items.Add(item);
                 map[hotspot] = item;

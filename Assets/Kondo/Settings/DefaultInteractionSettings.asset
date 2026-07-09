@@ -18,8 +18,8 @@ MonoBehaviour:
   activeUserMode: 1
   horizontalPointing:
     flipX: 1
-    hoverLineV01: 0
-    selectLineV01: 1
+    hoverLineV01: 0.1
+    selectLineV01: 0.65
     extentFilter:
       minCutoff: 1
       beta: 0.3
@@ -29,6 +29,56 @@ MonoBehaviour:
     verticalOffsetMeters: 0
     flipX: 1
     useWristForHand: 0
+  hotspotLerp:
+    horizontalInfluence:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 0.47759786
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 0.8431096
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    verticalInfluence:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 0.004773248
+        inSlope: 0.90023106
+        outSlope: 0.90023106
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0.121336736
+      - serializedVersion: 3
+        time: 0.7810411
+        value: 0.9467855
+        inSlope: -0.0029292596
+        outSlope: -0.0029292596
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.21913542
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    verticallyUncappedInactiveCursors: 1
   jointFilter:
     minConfidence: 0.5
     requireGoodDepth: 1
@@ -74,8 +124,8 @@ MonoBehaviour:
     restBlendSeconds: 0.05
   closestDepthStealMarginMeters: 0.25
   closestMinHoldSeconds: 1
-  maxHoverZ: 3
-  maxSelectZ: 2.2
+  maxHoverZ: 4
+  maxSelectZ: 2.5
   overrideBackoutZ: 1
   maxBackoutZOverride: 2.7
   hoverExitMarginMeters: 0.2
@@ -110,7 +160,7 @@ MonoBehaviour:
     roomXAtScreenLeftMeters: 1.5
     roomXAtScreenRightMeters: -1.5
   drawFloorButtonGizmos: 1
-  nuitrackRecordOnStart: 0
+  nuitrackRecordOnStart: 1
   nuitrackRecordHotkeyEnabled: 1
   nuitrackRecordFlushIntervalSeconds: 1
   recordingFilePath: nuitrack_20260701_160630.knrec
@@ -129,6 +179,6 @@ MonoBehaviour:
   interactionModel: 0
   hotspotMode: 1
   wakeOnHoverZone: 1
-  wakeOnSelectZone: 0
+  wakeOnSelectZone: 1
   wakeOnButtonPress: 1
   wakeOnButtonHover: 1

@@ -16,10 +16,10 @@ MonoBehaviour:
   hotspotIdleAlpha: 0
   hotspotHoverMaxAlpha: 0.953
   investigationPreviewAlpha: 0.773
-  hotspotRadius: 2500
+  hotspotRadius: 1
   dwellSeconds: 0.05
   dwellDecayMultiplier: 2
-  hotspotExitRadiusMultiplier: 1.3
+  hotspotExitRadiusMultiplier: 1
   hotspotMagnetStrength: 0
   dwellAlphaCurve:
     serializedVersion: 2
@@ -77,6 +77,8 @@ MonoBehaviour:
   rowFont: {fileID: 11400000, guid: f69ead424b06a644c9ad9f8adb6cd45a, type: 2}
   rowFontSize: 54
   rowFadeSeconds: 0.25
+  minimapFillOpacity: 0.567
+  minimapFadeSeconds: 0.6
   helperFont: {fileID: 11400000, guid: f69ead424b06a644c9ad9f8adb6cd45a, type: 2}
   helperFontSize: 56
   helperColor: {r: 1, g: 1, b: 1, a: 1}

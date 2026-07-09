@@ -59,9 +59,14 @@ namespace Kondo.Pointing
         /// hotspots, pushed by the slideshow layer each Idle frame; null when absent or stale.
         /// Consumed by <see cref="PointingMode.SpineHotspotLerp"/>.</summary>
         public readonly IReadOnlyList<Vector2> HotspotPointsUv;
+        /// <summary>Whether this user is the manager's active user (as of the previous frame —
+        /// solvers run before this frame's active-user selection). Consumed by
+        /// <see cref="PointingMode.SpineHotspotLerp"/> for <see cref="HotspotLerpConfig.verticallyUncappedInactiveCursors"/>.</summary>
+        public readonly bool IsActiveUser;
 
         public PointingFrame(UserData user, float dt, Matrix4x4 roomFromSensor, ProjectionScreen screen, float hoverZ, float selectZ,
-                             float roomXAtLeftEdge, float roomXAtRightEdge, IReadOnlyList<Vector2> hotspotPointsUv = null)
+                             float roomXAtLeftEdge, float roomXAtRightEdge, IReadOnlyList<Vector2> hotspotPointsUv = null,
+                             bool isActiveUser = false)
         {
             User = user;
             Dt = dt;
@@ -72,6 +77,7 @@ namespace Kondo.Pointing
             RoomXAtLeftEdge = roomXAtLeftEdge;
             RoomXAtRightEdge = roomXAtRightEdge;
             HotspotPointsUv = hotspotPointsUv;
+            IsActiveUser = isActiveUser;
         }
     }
 
@@ -154,14 +160,21 @@ namespace Kondo.Pointing
 
     /// <summary>
     /// Config for <see cref="PointingMode.SpineHotspotLerp"/>: how strongly the lerped hover
-    /// point pulls the cursor's horizontal position. The vertical always rides the lerped hover
-    /// points (when any exist); the spine mapping itself comes from <see cref="HorizontalPointingConfig"/>.
+    /// point pulls the cursor's horizontal position, and how the vertical rises from the
+    /// <see cref="HorizontalPointingConfig.hoverLineV01"/> onto the lerped hover-point line as
+    /// the user approaches; the spine mapping itself comes from <see cref="HorizontalPointingConfig"/>.
     /// </summary>
     [Serializable]
     public class HotspotLerpConfig
     {
         [Tooltip("Hover-point influence on the cursor's HORIZONTAL position vs normalized distance to the nearest hotspot zone center. X axis: 0 = at a zone center, 1 = at the midpoint between zones (or the screen edges). Y axis (clamped 0..1): 1 = cursor X snaps to the hover point, 0 = X purely spine-driven. Default Linear(0,1 → 1,0): exact hover-point X at each zone center, pure spine X at the midpoints. A constant 0 keeps X fully user-driven while Y still glides between hover-point heights.")]
         public AnimationCurve horizontalInfluence = AnimationCurve.Linear(0f, 1f, 1f, 0f);
+
+        [Tooltip("Hover-point influence on the cursor's VERTICAL position vs the user's depth. X axis: 0 = at the Hover line (max hover Z), 1 = at the Select line. Y axis (clamped 0..1): 0 = cursor rides the Horizontal Pointing hover line height, 1 = cursor sits on the line connecting the hotspot hover points. Default Linear(0,0 → 1,1): at the hover line the cursor rides low, rising onto the hotspot line as the user closes on the select line.")]
+        public AnimationCurve verticalInfluence = AnimationCurve.Linear(0f, 0f, 1f, 1f);
+
+        [Tooltip("When on, only the ACTIVE user's cursor rises onto the hotspot hover-point line; inactive cursors rise from the Horizontal Pointing hover line to its select line instead (the plain SpineHorizontal rise), over the same Hover→Select depth range.")]
+        public bool verticallyUncappedInactiveCursors = false;
     }
 
     /// <summary>
