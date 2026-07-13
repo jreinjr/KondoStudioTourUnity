@@ -68,6 +68,7 @@ namespace Kondo.Slideshow
 
         public InteractionModel interactionModel => settings != null ? settings.interactionModel : InteractionModel.DepthZones;
         public HotspotSelectionMode hotspotMode => settings != null ? settings.hotspotMode : HotspotSelectionMode.InImage;
+        public bool useHotspotExtents => settings != null && settings.useHotspotExtents;
 
         [Header("Interaction Model")]
         [Tooltip("Floor-pad occupancy tracker (required for the FloorButtons model).")]
@@ -105,12 +106,15 @@ namespace Kondo.Slideshow
         SlideHotspot pendingFromHotspot; // hotspot that fired pendingTarget (null for auto-advance/sleep/wake); drives the departing zoom on fade transitions
         SlideshowState state;
         float idleEnteredTime; // when the current slide became interactive (TimedDebounce guard)
+        float overlayOpenTime; // when the running overlay opened; base of its backoutMinSeconds window (back-out gate + cursor suppression)
         bool autoBackoutEngaged; // the active user has been within the back-out line since this idle began
         bool depthRearmPending; // DepthZones step-off rearm: latched on slide entry, held until the active user is seen back past the back-out line (or nothing supplies a real body)
         bool asleep; // showing the screensaver: Idle but dormant (no hotspots/auto-advance; polls wake triggers instead)
         float lastEngagementTime; // last Idle frame any engagement signal was true; base of the sleep timer
         readonly HashSet<SlideHotspot> hovered = new HashSet<SlideHotspot>();
         readonly List<Vector2> hotspotLerpScratch = new List<Vector2>(); // reused UV buffer for PushHotspotLerpPoints
+        readonly List<float> hotspotLerpCenterScratch = new List<float>(); // reused zone-center buffer (effective-extent centers) for PushHotspotLerpPoints
+        Slide lerpOrderWarnedSlide; // one hotspot mis-order warning per slide (PushHotspotLerpPoints)
         readonly List<SlideHotspot> columnScratch = new List<SlideHotspot>(); // reused interactable-hotspot buffer for column hover
 
         readonly InImageHotspotSelector inImageSelector = new InImageHotspotSelector();
@@ -296,13 +300,15 @@ namespace Kondo.Slideshow
                 highlightEnabled = false; // non-interactable window: no preview highlight either
             }
 
-            // While the step-off rearm is the only gate left (debounce done), coach the step-back
-            // with the Backup cursor; its fill already tracks DepthBackoutProximity01. ORed with
-            // the auto-advance condition EnterIdle set so this per-frame write can't stomp it;
-            // depthRearmPending is never latched in FloorButtons mode, so there it rewrites
-            // EnterIdle's value unchanged.
+            // Backup-cursor coaching, owned per-frame here (EnterIdle only seeds the value):
+            //  • auto-advance slides show it once the back-out suppression window has elapsed —
+            //    i.e. exactly when stepping back can actually advance the slide (gate below);
+            //  • while the step-off rearm is the only gate left (debounce done), it coaches the
+            //    step-back that re-arms hotspots. Its fill already tracks DepthBackoutProximity01.
+            bool backoutReady = Time.time - idleEnteredTime >= style.backoutMinSeconds;
             Kondo.UI.AnimatedCursorGraphic.SetBackupMode(
-                currentSlide.AutoAdvanceTarget != null || (depthRearmPending && !debounceClosed));
+                (currentSlide.AutoAdvanceTarget != null && backoutReady) ||
+                (depthRearmPending && !debounceClosed));
 
             var screenPoints = pointers != null ? pointers.ScreenPoints : null;
 
@@ -313,11 +319,16 @@ namespace Kondo.Slideshow
             float bestDwell = 0f;
 
             // Each pointer hovers at most one hotspot. Two selection schemes:
-            //  • Horizontal-only pointing: the screen splits into one equal-width column per
-            //    interactable hotspot (the same (i+0.5)/n zones the SpineHotspotLerp cursor
-            //    glides between) and the pointer's X alone picks the column, so some hotspot
-            //    is always hovered. The already-hovered hotspot's column is widened by the
-            //    exit multiplier so boundary jitter doesn't flap the dwell between neighbors.
+            //  • Horizontal-only pointing: each interactable hotspot owns a horizontal extent —
+            //    its equal-width column slot by default, or its authored extent when the settings'
+            //    useHotspotExtents toggle honors overrides (the same zones the SpineHotspotLerp
+            //    cursor glides between). The skeleton's RAW aim X (pre-remap spine u) picks the
+            //    extent — never the drawn cursor, which the lerp pins onto hover points that can
+            //    sit outside their own zone — while the dev mouse uses its own X. With default
+            //    extents some hotspot is always hovered; authored extents may leave gaps (nothing
+            //    hovered) or overlap (the already-hovered hotspot wins, else the nearest extent
+            //    center). The already-hovered hotspot's extent is widened by the exit multiplier
+            //    so boundary jitter doesn't flap the dwell between neighbors.
             //  • 2D pointing: the nearest zone point within radius; an already-hovered hotspot
             //    keeps its hover out to radius × the exit multiplier (hysteresis).
             hovered.Clear();
@@ -350,23 +361,39 @@ namespace Kondo.Slideshow
                         if (n > 0)
                         {
                             float x = screenPoints[i].x;
-                            float colWidth = Screen.width / (float)n;
-                            int col = Mathf.Clamp((int)(x / colWidth), 0, n - 1);
-                            nearest = columnScratch[col];
-                            // Stickiness: an adjacent column that is already hovered keeps the
-                            // pointer until X clears its column widened by the exit multiplier.
-                            float slack = (style.hotspotExitRadiusMultiplier - 1f) * colWidth * 0.5f;
+                            if (pointers != null && i == pointers.SkeletonPointIndex && !float.IsNaN(pointers.SkeletonAimX))
+                                x = pointers.SkeletonAimX; // the aim picks the extent, never the drawn/remapped cursor
+                            x = Mathf.Clamp(x, 0f, Screen.width); // edge-margin pixels behave like the old edge-column clamp
+                            bool useExtents = useHotspotExtents;
+                            float bestCenterDist = float.MaxValue;
                             for (int c = 0; c < n; c++)
                             {
-                                if (c == col || !columnScratch[c].IsHovered)
+                                columnScratch[c].GetExtent01(c, n, useExtents, out float min01, out float max01);
+                                float min = min01 * Screen.width;
+                                float max = max01 * Screen.width;
+                                // Stickiness: the already-hovered hotspot keeps the pointer until
+                                // X clears its extent widened by the exit multiplier, so boundary
+                                // jitter doesn't flap the dwell between neighbors.
+                                float slack = columnScratch[c].IsHovered
+                                    ? (style.hotspotExitRadiusMultiplier - 1f) * (max - min) * 0.5f
+                                    : 0f;
+                                if (x < min - slack || x > max + slack)
                                     continue;
-                                if (x >= c * colWidth - slack && x <= (c + 1) * colWidth + slack)
+                                if (columnScratch[c].IsHovered)
                                 {
                                     nearest = columnScratch[c];
                                     break;
                                 }
+                                float d = Mathf.Abs(x - (min + max) * 0.5f);
+                                if (d < bestCenterDist)
+                                {
+                                    bestCenterDist = d;
+                                    nearest = columnScratch[c];
+                                }
                             }
-                            nearestDist = Mathf.Abs(x - activeSelector.ZonePoint(nearest).x);
+                            // Display-only magnet distance still measures from the drawn cursor.
+                            if (nearest != null)
+                                nearestDist = Mathf.Abs(screenPoints[i].x - activeSelector.ZonePoint(nearest).x);
                         }
                     }
                     else
@@ -429,7 +456,12 @@ namespace Kondo.Slideshow
 
             // Only pull the cursor toward a hotspot when hovering actually counts (Hover/Select).
             // Floor mode drives no cursor, so neither magnetism nor the hotspot kind apply.
-            ApplyHotspotMagnetism(!floorMode && highlightEnabled ? skeletonHovered : null, skeletonHoverDist);
+            // Horizontal-only pointing modes place the cursor themselves (SpineHotspotLerp glides
+            // onto the hover points), and the selector's zone point can sit far from the drawn
+            // cursor — in BottomRow mode it is the bottom-row label, so any magnet pull drags the
+            // cursor down-screen toward an invisible label. No magnetism in those modes.
+            ApplyHotspotMagnetism(!floorMode && !horizontalHover && highlightEnabled ? skeletonHovered : null,
+                                  skeletonHoverDist);
             // Tell the active cursor which look the aligned hotspot wants (drives the animated cursor).
             ApplyCursorKind(!floorMode && highlightEnabled ? pointed : null);
 
@@ -493,6 +525,12 @@ namespace Kondo.Slideshow
                     ? pm.DepthProximity01(activeBody)
                     : (devZone == InteractionZone.Select ? 1f : devZone == InteractionZone.Hover ? 0.5f : 0f);
             activeSelector.Tick(currentSlide.Hotspots, proximity01, dt);
+            // Hover-point icons: the hovered hotspot's icon fills/grows/opacifies with the same
+            // proximity; the rest hold their base look. Unticked icons (toggle off, or any
+            // non-Idle state) fade themselves out.
+            if (style.hotspotIconsEnabled)
+                for (int i = 0; i < hotspots.Count; i++)
+                    hotspots[i].TickIcon(proximity01);
             UpdateHelperText(zone, pointed);
 
             bool autoFired = currentSlide.TickAutoAdvance(dt);
@@ -560,10 +598,11 @@ namespace Kondo.Slideshow
         /// <summary>
         /// Hide the pointer cursor(s) while they can't do anything, so they only fade in once the
         /// freshly-loaded slide is actually interactable: (1) all through a slide-to-slide transition
-        /// (the cursor mustn't linger over the transition video / blackout), and (2) through the new
+        /// (the cursor mustn't linger over the transition video / blackout), (2) through the new
         /// slide's interaction-gating window after it reaches Idle — the navigation debounce for a
-        /// hotspot slide, the back-out minimum for an auto-advance slide. Overlays keep their (flipped)
-        /// cursor throughout, since the visitor uses it to step back and close them.
+        /// hotspot slide, the back-out minimum for an auto-advance slide — and (3) through an
+        /// overlay's back-out minimum, after which the (flipped) Backup cursor fades in exactly
+        /// when the visitor's step-back can close the overlay.
         /// </summary>
         void UpdateCursorSuppression()
         {
@@ -582,7 +621,10 @@ namespace Kondo.Slideshow
             if (asleep)
                 return true; // no cursor over the screensaver
             if (state == SlideshowState.OverlayShowing)
-                return false;
+                // Nothing is actionable during the overlay's back-out suppression window
+                // (hotspots are faded out, stepping back is ignored), so hide the cursor
+                // until the Backup cursor can actually do something.
+                return Time.time - overlayOpenTime < (style != null ? style.backoutMinSeconds : 0f);
             if (state != SlideshowState.Idle)
                 return true; // mid slide-to-slide transition
             // Freshly loaded slide: stay hidden until its interaction gate opens, then fade in.
@@ -674,14 +716,55 @@ namespace Kondo.Slideshow
             if (pm == null || pm.pointingMode != PointingMode.SpineHotspotLerp)
                 return;
             hotspotLerpScratch.Clear();
+            columnScratch.Clear();
             foreach (SlideHotspot hotspot in currentSlide.Hotspots)
             {
                 if (!hotspot.IsInteractable)
                     continue; // blank row spacers never get a zone
                 Vector2 px = hotspot.ScreenPoint;
                 hotspotLerpScratch.Add(new Vector2(px.x / Screen.width, px.y / Screen.height));
+                columnScratch.Add(hotspot);
             }
-            pm.SetHotspotLerpPoints(hotspotLerpScratch);
+            // Zone centers the glide lerps between: the effective-extent centers, so the cursor's
+            // zones always match the hit-test's (equal-column centers (i+0.5)/n unless extents
+            // are authored AND the settings toggle honors them).
+            hotspotLerpCenterScratch.Clear();
+            bool useExtents = useHotspotExtents;
+            for (int i = 0; i < columnScratch.Count; i++)
+            {
+                columnScratch[i].GetExtent01(i, columnScratch.Count, useExtents, out float min01, out float max01);
+                hotspotLerpCenterScratch.Add((min01 + max01) * 0.5f);
+            }
+            // The glide lerps hierarchy-adjacent points and the hit-test gives zone k to the
+            // k-th interactable hotspot, so both assume the children are authored left-to-right.
+            // Equal X values are fine (hotspots sharing one hover point own adjacent zones).
+            if (currentSlide != lerpOrderWarnedSlide)
+            {
+                lerpOrderWarnedSlide = currentSlide;
+                for (int i = 1; i < hotspotLerpScratch.Count; i++)
+                {
+                    if (hotspotLerpScratch[i].x < hotspotLerpScratch[i - 1].x)
+                    {
+                        Debug.LogWarning($"[SlideshowController] Slide '{currentSlide.name}': interactable hotspot " +
+                            $"hover points are not left-to-right in hierarchy order (index {i}) — the cursor will " +
+                            "jump sideways between zones and columns won't match the glide. Reorder the hotspot " +
+                            "children.", currentSlide);
+                        break;
+                    }
+                }
+                for (int i = 1; i < hotspotLerpCenterScratch.Count; i++)
+                {
+                    if (hotspotLerpCenterScratch[i] < hotspotLerpCenterScratch[i - 1])
+                    {
+                        Debug.LogWarning($"[SlideshowController] Slide '{currentSlide.name}': authored hotspot " +
+                            $"extents are not left-to-right in hierarchy order (index {i}) — the SpineHotspotLerp " +
+                            "cursor will glide sideways between zones. Reorder the hotspot children or fix the " +
+                            "extents.", currentSlide);
+                        break;
+                    }
+                }
+            }
+            pm.SetHotspotLerpPoints(hotspotLerpScratch, hotspotLerpCenterScratch);
         }
 
         /// <summary>
@@ -707,7 +790,7 @@ namespace Kondo.Slideshow
         IEnumerator OverlayRoutine(SlideHotspot hotspot)
         {
             Debug.Log($"[SlideshowController] Overlay fired: '{hotspot.name}' on '{currentSlide.name}' t={Time.time:F2}");
-            float openTime = Time.time; // back-out is suppressed until backoutMinSeconds after this
+            overlayOpenTime = Time.time; // back-out is suppressed until backoutMinSeconds after this (assigned before the state flip below — ShouldSuppressCursor reads it only in OverlayShowing)
             // FloorButtons back-out is measured from the pad that fired this overlay (hotspot
             // index = pad index): stepping outside its radius in any direction ends the hold.
             int padIndex = -1;
@@ -718,7 +801,10 @@ namespace Kondo.Slideshow
                     break;
                 }
             state = SlideshowState.OverlayShowing;
-            Kondo.UI.AnimatedCursorGraphic.SetBackupMode(true); // show the Backup cursor (step back to exit) for the duration of the overlay
+            // Flag the Backup cursor (step back to exit) up front, but the cursor stays
+            // alpha-hidden (ShouldSuppressCursor) until backoutMinSeconds has elapsed — it fades
+            // in already in Backup form exactly when stepping back can end the hold.
+            Kondo.UI.AnimatedCursorGraphic.SetBackupMode(true);
             activeSelector?.SetVisible(false);
             helperText?.SetVisible(false);
             minimap?.SetVisible(false); // restored by EnterIdle when the overlay ends
@@ -761,7 +847,7 @@ namespace Kondo.Slideshow
             // plays in full.
             for (float held = 0f; held < hotspot.OverlayDuration; held += Time.deltaTime)
             {
-                if (Time.time - openTime >= style.backoutMinSeconds && !ActiveUserWithinBackoutZone(padIndex))
+                if (Time.time - overlayOpenTime >= style.backoutMinSeconds && !ActiveUserWithinBackoutZone(padIndex))
                 {
                     Debug.Log($"[SlideshowController] Overlay '{hotspot.name}' ended early: active user backed out t={Time.time:F2}");
                     break;
@@ -1143,8 +1229,10 @@ namespace Kondo.Slideshow
             // Self-clears on the first Idle frame when nobody is close (or nothing tracks a body).
             depthRearmPending = interactionModel == InteractionModel.DepthZones;
             // Auto-advance slides are functional overlays (timed hold + step-back back-out), so they
-            // show the Backup cursor for the duration just like ShowOverlay; every other slide clears it.
-            Kondo.UI.AnimatedCursorGraphic.SetBackupMode(currentSlide.AutoAdvanceTarget != null);
+            // show the Backup cursor just like ShowOverlay — but only once backoutMinSeconds has
+            // elapsed (Update re-evaluates each idle frame); this just seeds the elapsed==0 value.
+            Kondo.UI.AnimatedCursorGraphic.SetBackupMode(
+                currentSlide.AutoAdvanceTarget != null && style.backoutMinSeconds <= 0f);
             idleEnteredTime = Time.time; // start the TimedDebounce window for the new slide
             autoBackoutEngaged = false;  // re-arm the auto-advance back-out latch for the new slide
             if (!asleep)

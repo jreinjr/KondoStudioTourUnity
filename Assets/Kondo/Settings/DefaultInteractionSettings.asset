@@ -12,14 +12,14 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 23b62de9cfa62c9687ad136092db9eb3, type: 3}
   m_Name: DefaultInteractionSettings
   m_EditorClassIdentifier: Assembly-CSharp::Kondo.Core.InteractionSettings
-  cursorMode: 1
+  cursorMode: 3
   pointingMode: 6
   inputSource: 0
   activeUserMode: 1
   horizontalPointing:
     flipX: 1
-    hoverLineV01: 0.1
-    selectLineV01: 0.65
+    hoverLineV01: 0.05
+    selectLineV01: 0.45
     extentFilter:
       minCutoff: 1
       beta: 0.3
@@ -35,19 +35,19 @@ MonoBehaviour:
       m_Curve:
       - serializedVersion: 3
         time: 0
-        value: 0.47759786
-        inSlope: 0
-        outSlope: 0
-        tangentMode: 0
+        value: 0
+        inSlope: 1
+        outSlope: 1
+        tangentMode: 34
         weightedMode: 0
         inWeight: 0
         outWeight: 0
       - serializedVersion: 3
         time: 1
-        value: 0.8431096
-        inSlope: 0
-        outSlope: 0
-        tangentMode: 0
+        value: 1
+        inSlope: 1
+        outSlope: 1
+        tangentMode: 34
         weightedMode: 0
         inWeight: 0
         outWeight: 0
@@ -59,16 +59,16 @@ MonoBehaviour:
       m_Curve:
       - serializedVersion: 3
         time: 0
-        value: 0.004773248
-        inSlope: 0.90023106
-        outSlope: 0.90023106
+        value: 0.26312402
+        inSlope: -0.012782898
+        outSlope: -0.012782898
         tangentMode: 0
         weightedMode: 0
         inWeight: 0
-        outWeight: 0.121336736
+        outWeight: 0.22420432
       - serializedVersion: 3
-        time: 0.7810411
-        value: 0.9467855
+        time: 0.6409361
+        value: 0.9933234
         inSlope: -0.0029292596
         outSlope: -0.0029292596
         tangentMode: 0
@@ -78,7 +78,8 @@ MonoBehaviour:
       m_PreInfinity: 2
       m_PostInfinity: 2
       m_RotationOrder: 4
-    verticallyUncappedInactiveCursors: 1
+    verticalOffsetPixels: 50
+    verticallyUncappedInactiveCursors: 0
   jointFilter:
     minConfidence: 0.5
     requireGoodDepth: 1
@@ -125,9 +126,33 @@ MonoBehaviour:
   closestDepthStealMarginMeters: 0.25
   closestMinHoldSeconds: 1
   maxHoverZ: 4
-  maxSelectZ: 2.5
+  maxSelectZ: 2.35
+  depthProximityCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0
+      inSlope: 0.27777776
+      outSlope: 0.27777776
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0.3375
+    - serializedVersion: 3
+      time: 1
+      value: 1
+      inSlope: 133.50012
+      outSlope: 133.50012
+      tangentMode: 0
+      weightedMode: 1
+      inWeight: 0.0041666627
+      outWeight: 0
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
   overrideBackoutZ: 1
-  maxBackoutZOverride: 2.7
+  maxBackoutZOverride: 2.55
   hoverExitMarginMeters: 0.2
   stealMarginMeters: 0.3
   minHoldSeconds: 1.5
@@ -178,6 +203,7 @@ MonoBehaviour:
   aimCsvFlushIntervalSeconds: 1
   interactionModel: 0
   hotspotMode: 1
+  useHotspotExtents: 0
   wakeOnHoverZone: 1
   wakeOnSelectZone: 1
   wakeOnButtonPress: 1

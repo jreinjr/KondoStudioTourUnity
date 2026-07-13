@@ -26,6 +26,16 @@ namespace Kondo.Pointing
         [Tooltip("Step back to exit (an overlay / auto-advance hold).")]
         Backup,
         Investigate,
+        // Appended for the hotspot hover-point icons (SlideHotspot.iconKind); usable by the
+        // animated cursor too once sprites are authored on its prefab variants.
+        [Tooltip("Left arrow (hotspot hover-point icon).")]
+        ArrowLeft,
+        [Tooltip("Right arrow (hotspot hover-point icon).")]
+        ArrowRight,
+        [Tooltip("Up arrow (hotspot hover-point icon).")]
+        ArrowUp,
+        [Tooltip("Neutral dot marker (hotspot hover-point icon).")]
+        Dot,
     }
 
     /// <summary>
@@ -38,6 +48,10 @@ namespace Kondo.Pointing
         Classic,
         [Tooltip("The procedural variant cursor (outline + sweeping beckon fill + hard proximity fill per CursorKind).")]
         Animated,
+        [Tooltip("One plain palette-tinted dot for every user: dimmer/smaller when inactive, brighter/larger when active. No ring, no variant graphics, no depth growth.")]
+        Simple,
+        [Tooltip("Simple + Animated hybrid: the active user gets the variant cursor restricted to BeckonForward (Backup during an overlay / auto-advance hold), scaled down; every other user gets a Simple-style palette dot. Hotspot-specific cursor kinds are ignored.")]
+        AnimatedSimple,
     }
 
     public enum RayModel
@@ -71,6 +85,15 @@ namespace Kondo.Pointing
         public Vector3 RoomHit;
         /// <summary>True when the hit lies within the screen rect (± edge margin).</summary>
         public bool OnScreen;
+
+        /// <summary>
+        /// Set by the horizontal-only solvers: the raw 0..1 horizontal aim fraction
+        /// (post-flip/clamp) BEFORE the hotspot-lerp remap of ScreenUV and before the manager's
+        /// UV gate/filter/spring. The slideshow's column hit-test keys off this so the hovered
+        /// column can never disagree with the aim.
+        /// </summary>
+        public bool HasAimU01;
+        public float AimU01;
     }
 
     [Serializable]

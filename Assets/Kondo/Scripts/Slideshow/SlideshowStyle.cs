@@ -1,5 +1,6 @@
 using TMPro;
 using UnityEngine;
+using UnityEngine.Serialization;
 
 namespace Kondo.Slideshow
 {
@@ -42,6 +43,28 @@ namespace Kondo.Slideshow
         [Range(0f, 1f)] public float hotspotMagnetStrength = 0.25f;
         [Tooltip("Maps dwell progress (0..1) to the hotspot's idle-to-hover alpha blend.")]
         public AnimationCurve dwellAlphaCurve = AnimationCurve.Linear(0f, 0f, 1f, 1f);
+
+        [Header("Hotspot Icons")]
+        [Tooltip("Show a small icon at every interactable hotspot's hover point. The hovered hotspot's icon " +
+                 "fills, grows, and gains opacity as the active user approaches the Select line; the rest hold " +
+                 "the small semitransparent base look. Toggleable live.")]
+        public bool hotspotIconsEnabled = true;
+        [Tooltip("Icon prefab (built by 'Kondo/Upgrade Hotspot Icon Prefab'); instantiated at runtime under each hotspot's parent.")]
+        public HotspotIconView hotspotIconPrefab;
+        [Tooltip("Icon diameter in canvas units (2880x2160 reference space).")]
+        [Min(1f)] public float hotspotIconSize = 96f;
+        [Tooltip("Icon scale multiplier at the Hover line (far) / while not hovered.")]
+        [Min(0.01f)] public float hotspotIconMinScale = 1f;
+        [Tooltip("Icon scale multiplier the hovered icon grows to at the Select line (close).")]
+        [Min(0.01f)] public float hotspotIconMaxScale = 1.5f;
+        [Tooltip("Icon opacity at the Hover line (far) / while not hovered.")]
+        [Range(0f, 1f)] public float hotspotIconMinAlpha = 0.35f;
+        [Tooltip("Icon opacity the hovered icon reaches at the Select line (close).")]
+        [Range(0f, 1f)] public float hotspotIconMaxAlpha = 1f;
+        [Tooltip("Seconds for one full pulse of the idle icon opacity (min alpha → dip → min alpha). 0 disables the pulse.")]
+        [Min(0f)] public float hotspotIconPulseSeconds = 2f;
+        [Tooltip("How far the pulse dips BELOW the min alpha (subtractive only — the idle opacity never rises above Min Alpha). The dip fades out as the hovered icon's opacity climbs toward Max Alpha.")]
+        [Range(0f, 1f)] public float hotspotIconPulseAmount = 0.15f;
 
         [Header("Navigation Guard")]
         [Tooltip("Prevents a cursor parked over the same spot from immediately re-triggering the next slide. " +
@@ -127,8 +150,17 @@ namespace Kondo.Slideshow
         [Min(0.01f)] public float rowFadeSeconds = 0.25f;
 
         [Header("Minimap")]
-        [Tooltip("Alpha of the active room's fill sprite on the minimap; every other fill sits at 0.")]
-        [Range(0f, 1f)] public float minimapFillOpacity = 0.6f;
+        [Tooltip("Lowest alpha of the active room's pulsing fill sprite; every other fill sits at 0.")]
+        [Range(0f, 1f)] public float minimapFillOpacityMin = 0.3f;
+        [Tooltip("Highest alpha of the active room's pulsing fill sprite.")]
+        [FormerlySerializedAs("minimapFillOpacity")]
+        [Range(0f, 1f)] public float minimapFillOpacityMax = 0.6f;
+        [Tooltip("Seconds for one full min → max → min cycle of the active room's fill opacity.")]
+        [Min(0.01f)] public float minimapFillPulseSeconds = 2f;
+        [Tooltip("'You are here' marker tint when the fill pulse is at its low (min-opacity) point.")]
+        public Color minimapYouAreHereColorA = Color.white;
+        [Tooltip("'You are here' marker tint when the fill pulse is at its high (max-opacity) point.")]
+        public Color minimapYouAreHereColorB = Color.white;
         [Tooltip("Seconds a room fill swap and the whole-minimap show/hide fade take.")]
         [Min(0.01f)] public float minimapFadeSeconds = 0.4f;
 

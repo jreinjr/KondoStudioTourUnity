@@ -19,7 +19,7 @@ namespace Kondo.Core
     public class InteractionSettings : ScriptableObject
     {
         [Header("Pointing Modes")]
-        [Tooltip("Which cursor prefab drives all users: the classic ring/dot or the Animator-driven prefab.")]
+        [Tooltip("Which cursor visual drives all users: the classic ring/dot, the animated variant cursor, Simple — one plain palette-tinted dot per user (dimmer/smaller inactive, brighter/larger active) — or Animated Simple — the active user gets a scaled-down beckon-forward/backup variant cursor (hotspot kinds ignored), everyone else a Simple-style palette dot. Switchable live in Play mode (cursors rebuild).")]
         public PointerCursorMode cursorMode = PointerCursorMode.Classic;
 
         [Tooltip("Which pointing implementation drives the cursor. Switchable live in Play mode.")]
@@ -71,6 +71,9 @@ namespace Kondo.Core
 
         [Tooltip("Depth zones: a user must be at room-space Z <= this (closer than MaxHoverZ) for the Select zone. Also centers the floor-button row when the FloorButtonTracker follows the Select line.")]
         public float maxSelectZ = 1.5f;
+
+        [Tooltip("Remaps the 0..1 approach fraction (0 at the Max Hover Z line, 1 at the Max Select Z line) before it drives the cursor / hotspot-icon fills. Linear leaves the fill unchanged.")]
+        public AnimationCurve depthProximityCurve = AnimationCurve.Linear(0f, 0f, 1f, 1f);
 
         [Tooltip("Depth zones: back-out line. While an overlay is open or an auto-advancing slide is holding, the active user stepping back past this Z (farther from the wall) backs out of it. Leave the override off to sit halfway between the Select and Hover lines; enable it to set an explicit distance.")]
         public bool overrideBackoutZ = false;
@@ -171,6 +174,12 @@ namespace Kondo.Core
 
         [Tooltip("How hotspots are selected. Switchable live in Play mode.")]
         public HotspotSelectionMode hotspotMode = HotspotSelectionMode.InImage;
+
+        [Tooltip("Horizontal-only pointing: honor each hotspot's authored Override Extent (its two " +
+                 "vertical hover lines) instead of the classic equal-width columns. Hotspots without " +
+                 "an authored extent keep their equal-column slot either way, so mixed slides stay " +
+                 "coherent. Off = the original equal-columns behavior everywhere. Switchable live in Play mode.")]
+        public bool useHotspotExtents = false;
 
         [Tooltip("Wake when any tracked body is within the depth Hover zone (z <= maxHoverZ). Scans ALL tracked bodies, not just the active user — a non-pointing visitor never becomes active under the pointing selectors.")]
         public bool wakeOnHoverZone = true;

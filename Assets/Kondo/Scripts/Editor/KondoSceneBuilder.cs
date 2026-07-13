@@ -22,10 +22,13 @@ namespace Kondo.EditorTools
         const string NuitrackPrefabPath = "Assets/NuitrackSDK/Nuitrack/Prefabs/NuitrackScripts.prefab";
         const string CursorPrefabPath = "Assets/Kondo/Prefabs/PointerCursor.prefab";
         const string AnimatedCursorPrefabPath = "Assets/Kondo/Prefabs/PointerCursorAnimated.prefab";
+        const string HotspotIconPrefabPath = "Assets/Kondo/Prefabs/HotspotIcon.prefab";
         // Legacy shared beckon prefab — deleted by the animated-cursor prefab upgrade.
         const string BeckonGraphicPrefabPath = "Assets/Kondo/Prefabs/BeckonGraphic.prefab";
         const string SweepShaderPath = "Assets/Kondo/Shaders/KondoUISweepFill.shader";
         const string SweepMaterialPath = "Assets/Kondo/Materials/KondoUISweepFill.mat";
+        const string IconShadowShaderPath = "Assets/Kondo/Shaders/KondoUIIconShadow.shader";
+        const string IconShadowMaterialPath = "Assets/Kondo/Materials/KondoUIIconShadow.mat";
         const string VenueSettingsPath = "Assets/Kondo/Settings/DefaultVenueSettings.asset";
         const string InteractionSettingsPath = "Assets/Kondo/Settings/DefaultInteractionSettings.asset";
 
@@ -73,6 +76,7 @@ namespace Kondo.EditorTools
             PointerCursorView animatedCursorPrefab = EnsureAnimatedCursorPrefab();
             BuildPointingSystem(cursorCanvas, debugCanvas, cursorPrefab, animatedCursorPrefab, statsText);
             KondoSlideshowBuilder.BuildRig();
+            EnsureHotspotIconPrefab(); // after BuildRig so the style asset exists to receive the reference
 
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene);
@@ -220,7 +224,12 @@ namespace Kondo.EditorTools
             if (existing != null)
             {
                 if (existing.GetComponentInChildren<AnimatedCursorGraphic>(true) != null)
-                    return existing.GetComponent<PointerCursorView>();
+                {
+                    // Current structure — only top up variants for CursorKind values appended
+                    // since the prefab was built (authored sprites/tuning stay untouched).
+                    TopUpCursorVariants(AnimatedCursorPrefabPath, beckon: true);
+                    return AssetDatabase.LoadAssetAtPath<GameObject>(AnimatedCursorPrefabPath).GetComponent<PointerCursorView>();
+                }
                 return UpgradeAnimatedCursorPrefab();
             }
 
@@ -284,6 +293,46 @@ namespace Kondo.EditorTools
         }
 
         /// <summary>
+        /// Append variant groups for any <see cref="CursorKind"/> values missing from the prefab's
+        /// <see cref="AnimatedCursorGraphic"/> (enum values appended after it was built). Existing
+        /// variants — and their authored sprites/tuning — are never touched; a fully current
+        /// prefab is left unsaved. Serves both the animated cursor and the hotspot icon prefab
+        /// (<paramref name="beckon"/> matches how their variants were originally built).
+        /// </summary>
+        static void TopUpCursorVariants(string prefabPath, bool beckon)
+        {
+            var kinds = (CursorKind[])System.Enum.GetValues(typeof(CursorKind));
+            GameObject contents = PrefabUtility.LoadPrefabContents(prefabPath);
+            try
+            {
+                var graphic = contents.GetComponentInChildren<AnimatedCursorGraphic>(true);
+                if (graphic == null)
+                    return;
+                var variants = new System.Collections.Generic.List<AnimatedCursorGraphic.Variant>(
+                    graphic.variants ?? new AnimatedCursorGraphic.Variant[0]);
+                var missing = new System.Collections.Generic.List<CursorKind>();
+                foreach (CursorKind kind in kinds)
+                    if (variants.FindIndex(v => v != null && v.kind == kind) < 0)
+                        missing.Add(kind);
+                if (missing.Count == 0)
+                    return;
+
+                Material sweepMaterial = beckon ? EnsureSweepFillMaterial() : null;
+                var rect = (RectTransform)graphic.transform;
+                foreach (CursorKind kind in missing)
+                    variants.Add(BuildCursorVariant(rect, kind, sweepMaterial, beckon));
+                graphic.variants = variants.ToArray();
+                PrefabUtility.SaveAsPrefabAsset(contents, prefabPath);
+                Debug.Log($"[KondoSceneBuilder] {prefabPath}: added variant group(s) for " +
+                          string.Join(", ", missing) + " — assign their outline/fill sprites on the prefab.");
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(contents);
+            }
+        }
+
+        /// <summary>
         /// Add the <see cref="AnimatedCursorGraphic"/> child with one variant group per
         /// <see cref="CursorKind"/>. Only the BeckonForward (neutral) variant starts visible.
         /// </summary>
@@ -309,7 +358,8 @@ namespace Kondo.EditorTools
             graphic.variants = variants;
         }
 
-        static AnimatedCursorGraphic.Variant BuildCursorVariant(RectTransform parent, CursorKind kind, Material sweepMaterial)
+        static AnimatedCursorGraphic.Variant BuildCursorVariant(RectTransform parent, CursorKind kind, Material sweepMaterial,
+                                                                bool beckon = true)
         {
             var go = new GameObject(kind.ToString(), typeof(RectTransform));
             var rect = (RectTransform)go.transform;
@@ -328,10 +378,14 @@ namespace Kondo.EditorTools
                 CursorKind.NavRight => (Image.FillMethod.Horizontal, (int)Image.OriginHorizontal.Left, 0f, 0.5f),
                 CursorKind.Backup => (Image.FillMethod.Vertical, (int)Image.OriginVertical.Top, 270f, 0.5f),
                 CursorKind.Investigate => (Image.FillMethod.Vertical, (int)Image.OriginVertical.Bottom, 90f, 10f),
-                _ => (Image.FillMethod.Vertical, (int)Image.OriginVertical.Bottom, 90f, 0.5f), // BeckonForward, NavUp
+                CursorKind.ArrowLeft => (Image.FillMethod.Horizontal, (int)Image.OriginHorizontal.Right, 180f, 0.5f),
+                CursorKind.ArrowRight => (Image.FillMethod.Horizontal, (int)Image.OriginHorizontal.Left, 0f, 0.5f),
+                CursorKind.Dot => (Image.FillMethod.Radial360, (int)Image.Origin360.Bottom, 90f, 0.5f),
+                _ => (Image.FillMethod.Vertical, (int)Image.OriginVertical.Bottom, 90f, 0.5f), // BeckonForward, NavUp, ArrowUp
             };
 
-            // Back → front: hard progress fill, outline stroke, then the sweeping beckon fill.
+            // Back → front: hard progress fill, outline stroke, then the sweeping beckon fill
+            // (skipped for the beckon-less hotspot icon; AnimatedCursorGraphic null-checks it).
             Image progressFill = MakeStretchImage("ProgressFill", rect);
             progressFill.type = Image.Type.Filled;
             progressFill.fillMethod = fillMethod;
@@ -340,12 +394,16 @@ namespace Kondo.EditorTools
 
             Image outline = MakeStretchImage("Outline", rect);
 
-            Image beckonImage = MakeStretchImage("BeckonFill", rect);
-            beckonImage.material = sweepMaterial;
-            var beckonFill = beckonImage.gameObject.AddComponent<SweepFillGraphic>();
-            beckonFill.sweepMaterial = sweepMaterial;
-            beckonFill.sweepDirDegrees = sweepDeg;
-            beckonFill.wavelengthUV = wavelength;
+            SweepFillGraphic beckonFill = null;
+            if (beckon)
+            {
+                Image beckonImage = MakeStretchImage("BeckonFill", rect);
+                beckonImage.material = sweepMaterial;
+                beckonFill = beckonImage.gameObject.AddComponent<SweepFillGraphic>();
+                beckonFill.sweepMaterial = sweepMaterial;
+                beckonFill.sweepDirDegrees = sweepDeg;
+                beckonFill.wavelengthUV = wavelength;
+            }
 
             go.SetActive(kind == CursorKind.BeckonForward);
 
@@ -357,6 +415,176 @@ namespace Kondo.EditorTools
                 beckonFill = beckonFill,
                 progressFill = progressFill,
             };
+        }
+
+        /// <summary>
+        /// (Re)build the hotspot hover-point icon prefab without a full scene rebuild: creates it
+        /// if missing (one beckon-less variant per <see cref="CursorKind"/> — outline + progress
+        /// fill only — with the six original kinds' sprites copied from the animated cursor prefab
+        /// and Dot defaulting to the built-in Knob circle; ArrowLeft/Right/Up render as plain
+        /// squares until their sprites are authored), tops up variants for newly appended kinds on
+        /// an existing prefab (authored sprites untouched), and wires the prefab into the default
+        /// slideshow style's Hotspot Icons block if that slot is empty.
+        /// </summary>
+        [MenuItem("Kondo/Upgrade Hotspot Icon Prefab")]
+        public static void EnsureHotspotIconPrefab()
+        {
+            var existing = AssetDatabase.LoadAssetAtPath<GameObject>(HotspotIconPrefabPath);
+            if (existing != null)
+            {
+                TopUpCursorVariants(HotspotIconPrefabPath, beckon: false);
+            }
+            else
+            {
+                EnsureFolder("Assets/Kondo", "Prefabs");
+
+                var root = new GameObject("HotspotIcon",
+                    typeof(RectTransform), typeof(CanvasGroup), typeof(Kondo.Slideshow.HotspotIconView));
+                var rootRect = (RectTransform)root.transform;
+                rootRect.anchorMin = rootRect.anchorMax = new Vector2(0.5f, 0.5f);
+                rootRect.pivot = new Vector2(0.5f, 0.5f);
+                rootRect.sizeDelta = new Vector2(96f, 96f);
+
+                var group = root.GetComponent<CanvasGroup>();
+                group.alpha = 0f;             // fades in from the first tick
+                group.ignoreParentGroups = true; // the owning hotspot's highlight alpha must not dim the icon
+                group.blocksRaycasts = false;
+                group.interactable = false;
+
+                var graphicGo = new GameObject("IconGraphic", typeof(RectTransform), typeof(AnimatedCursorGraphic));
+                var graphicRect = (RectTransform)graphicGo.transform;
+                graphicRect.SetParent(root.transform, false);
+                graphicRect.anchorMin = Vector2.zero;
+                graphicRect.anchorMax = Vector2.one;
+                graphicRect.offsetMin = Vector2.zero;
+                graphicRect.offsetMax = Vector2.zero;
+
+                var kinds = (CursorKind[])System.Enum.GetValues(typeof(CursorKind));
+                var variants = new AnimatedCursorGraphic.Variant[kinds.Length];
+                for (int i = 0; i < kinds.Length; i++)
+                    variants[i] = BuildCursorVariant(graphicRect, kinds[i], null, beckon: false);
+
+                var graphic = graphicGo.GetComponent<AnimatedCursorGraphic>();
+                graphic.kind = CursorKind.Dot; // the icon's default kind (SlideHotspot.iconKind)
+                graphic.variants = variants;
+                foreach (AnimatedCursorGraphic.Variant v in variants)
+                    if (v != null && v.root != null)
+                        v.root.SetActive(v.kind == graphic.kind); // preview the default kind in the saved prefab
+                CopyIconVariantSprites(variants);
+
+                var view = root.GetComponent<Kondo.Slideshow.HotspotIconView>();
+                view.group = group;
+                view.graphic = graphic;
+
+                PrefabUtility.SaveAsPrefabAsset(root, HotspotIconPrefabPath);
+                Object.DestroyImmediate(root);
+                Debug.Log("[KondoSceneBuilder] Hotspot icon prefab created at " + HotspotIconPrefabPath +
+                          " — author the ArrowLeft/ArrowRight/ArrowUp variant sprites on the IconGraphic child.");
+            }
+
+            EnsureIconShadows();
+            WireIconPrefabIntoStyle();
+        }
+
+        /// <summary>
+        /// Add a soft drop-shadow layer (Kondo/UI/IconShadow) behind each hotspot-icon variant
+        /// that lacks one. Separate pass from the variant top-up so it also retrofits fully
+        /// current prefabs; variants that already have their shadow — and its tuning — are never
+        /// touched. Hotspot icons only; the animated cursor prefab keeps shadow == null.
+        /// </summary>
+        static void EnsureIconShadows()
+        {
+            GameObject contents = PrefabUtility.LoadPrefabContents(HotspotIconPrefabPath);
+            try
+            {
+                var graphic = contents.GetComponentInChildren<AnimatedCursorGraphic>(true);
+                if (graphic == null || graphic.variants == null)
+                    return;
+
+                var added = new System.Collections.Generic.List<CursorKind>();
+                foreach (AnimatedCursorGraphic.Variant v in graphic.variants)
+                {
+                    if (v == null || v.root == null || v.shadow != null)
+                        continue;
+                    var go = new GameObject("Shadow",
+                        typeof(RectTransform), typeof(Image), typeof(IconShadowGraphic));
+                    go.transform.SetParent(v.root.transform, false);
+                    go.transform.SetAsFirstSibling(); // behind ProgressFill and Outline
+                    var image = go.GetComponent<Image>();
+                    if (v.fillSprite != null)
+                        image.sprite = v.fillSprite;
+                    image.raycastTarget = false;
+                    var shadow = go.GetComponent<IconShadowGraphic>();
+                    shadow.shadowMaterial = EnsureIconShadowMaterial();
+                    shadow.Apply(); // bake rect + color so the saved prefab previews immediately
+                    v.shadow = image;
+                    added.Add(v.kind);
+                }
+                if (added.Count == 0)
+                    return;
+
+                PrefabUtility.SaveAsPrefabAsset(contents, HotspotIconPrefabPath);
+                Debug.Log($"[KondoSceneBuilder] {HotspotIconPrefabPath}: added drop-shadow layer(s) for " +
+                          string.Join(", ", added) + ".");
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(contents);
+            }
+        }
+
+        /// <summary>
+        /// Seed the freshly built icon variants: the six original kinds copy the sprites authored
+        /// on the animated cursor prefab (the icon is its beckon-less cousin); Dot gets the
+        /// built-in Knob circle so the default icon works out of the box.
+        /// </summary>
+        static void CopyIconVariantSprites(AnimatedCursorGraphic.Variant[] variants)
+        {
+            var cursorPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(AnimatedCursorPrefabPath);
+            var source = cursorPrefab != null ? cursorPrefab.GetComponentInChildren<AnimatedCursorGraphic>(true) : null;
+            Sprite knob = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Knob.psd");
+            foreach (AnimatedCursorGraphic.Variant v in variants)
+            {
+                if (v == null)
+                    continue;
+                if (v.kind == CursorKind.Dot)
+                {
+                    v.outlineSprite = knob;
+                    v.fillSprite = knob;
+                }
+                else if (source != null && source.variants != null)
+                {
+                    foreach (AnimatedCursorGraphic.Variant sv in source.variants)
+                    {
+                        if (sv == null || sv.kind != v.kind)
+                            continue;
+                        v.outlineSprite = sv.outlineSprite;
+                        v.fillSprite = sv.fillSprite;
+                        break;
+                    }
+                }
+                // Push onto the images too so the prefab previews without waiting for OnEnable.
+                if (v.outline != null && v.outlineSprite != null)
+                    v.outline.sprite = v.outlineSprite;
+                if (v.progressFill != null && v.fillSprite != null)
+                    v.progressFill.sprite = v.fillSprite;
+            }
+        }
+
+        /// <summary>Fill the default style's empty Hotspot Icons prefab slot (never overwrites an authored one).</summary>
+        static void WireIconPrefabIntoStyle()
+        {
+            var style = AssetDatabase.LoadAssetAtPath<Kondo.Slideshow.SlideshowStyle>(KondoSlideshowBuilder.StylePath);
+            if (style == null || style.hotspotIconPrefab != null)
+                return;
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(HotspotIconPrefabPath);
+            var view = prefab != null ? prefab.GetComponent<Kondo.Slideshow.HotspotIconView>() : null;
+            if (view == null)
+                return;
+            style.hotspotIconPrefab = view;
+            EditorUtility.SetDirty(style);
+            AssetDatabase.SaveAssets();
+            Debug.Log("[KondoSceneBuilder] Assigned the hotspot icon prefab on " + KondoSlideshowBuilder.StylePath + ".");
         }
 
         /// <summary>Inactive fallback: a plain dot shown only when this cursor is not the active user.</summary>
@@ -398,6 +626,31 @@ namespace Kondo.EditorTools
             EnsureFolder("Assets/Kondo", "Materials");
             var material = new Material(shader) { name = "KondoUISweepFill" };
             AssetDatabase.CreateAsset(material, SweepMaterialPath);
+            AssetDatabase.SaveAssets();
+            return material;
+        }
+
+        /// <summary>
+        /// Load (or create once) the shared icon-shadow material. The prefab's serialized
+        /// reference to this material is what keeps the shadow shader included in player builds.
+        /// </summary>
+        static Material EnsureIconShadowMaterial()
+        {
+            var existing = AssetDatabase.LoadAssetAtPath<Material>(IconShadowMaterialPath);
+            if (existing != null)
+                return existing;
+
+            var shader = AssetDatabase.LoadAssetAtPath<Shader>(IconShadowShaderPath);
+            if (shader == null)
+            {
+                Debug.LogError("[KondoSceneBuilder] Icon-shadow shader not found at " + IconShadowShaderPath +
+                               " — the icon shadows will render with the default UI material until it exists.");
+                return null;
+            }
+
+            EnsureFolder("Assets/Kondo", "Materials");
+            var material = new Material(shader) { name = "KondoUIIconShadow" };
+            AssetDatabase.CreateAsset(material, IconShadowMaterialPath);
             AssetDatabase.SaveAssets();
             return material;
         }

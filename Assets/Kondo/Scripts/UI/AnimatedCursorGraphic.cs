@@ -28,6 +28,8 @@ namespace Kondo.UI
             public SweepFillGraphic beckonFill;
             [Tooltip("Hard-edge linear fill (Filled Image); its fillAmount tracks the approach (or back-out) progress.")]
             public Image progressFill;
+            [Tooltip("Soft drop shadow behind the variant (hotspot icons only; null on the pointer cursor).")]
+            public Image shadow;
 
             [Header("Sprites (the fill sprite serves both fill images)")]
             public Sprite outlineSprite;
@@ -125,6 +127,13 @@ namespace Kondo.UI
                         v.progressFill.sprite = v.fillSprite;
                     v.progressFill.type = Image.Type.Filled; // fillMethod/fillOrigin stay authored
                     v.progressFill.raycastTarget = false;
+                }
+                if (v.shadow != null)
+                {
+                    if (v.fillSprite != null)
+                        v.shadow.sprite = v.fillSprite; // shadow silhouette = the solid fill sprite
+                    v.shadow.type = Image.Type.Simple;  // never Filled — progress must not wipe the shadow
+                    v.shadow.raycastTarget = false;
                 }
             }
         }

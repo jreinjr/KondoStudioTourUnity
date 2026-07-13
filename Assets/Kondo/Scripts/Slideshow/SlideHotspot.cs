@@ -32,6 +32,11 @@ namespace Kondo.Slideshow
                  "firing behavior, which stays driven by 'action'.")]
         public CursorKind cursorKind = CursorKind.NavLeft;
 
+        [Tooltip("Icon shown at this hotspot's hover point (outline + approach fill; the beckon-less " +
+                 "cousin of the animated cursor). Independent of cursorKind. Globally enabled and " +
+                 "styled on the SlideshowStyle asset ('Hotspot Icons').")]
+        public CursorKind iconKind = CursorKind.Dot;
+
         // Legacy hotspot-type flags, superseded by cursorKind. Consumed & cleared by the
         // 'Kondo/Migrate Hotspot Cursor Kinds' menu; nothing else reads them.
         [HideInInspector] public bool isInvestigation;
@@ -62,6 +67,19 @@ namespace Kondo.Slideshow
         public Vector2 point = new Vector2(0.5f, 0.5f);
         public bool overrideRadius;
         [Min(1f)] public float radiusOverride = 150f;
+
+        [Header("Horizontal Extent (horizontal-only pointing)")]
+        [Tooltip("Author this hotspot's horizontal hover extent (normalized screen X, 0 = left edge, " +
+                 "1 = right edge) instead of its default equal-width column slot. A pointer between " +
+                 "the two lines hovers this hotspot; gaps between extents hover nothing, and where " +
+                 "extents overlap the already-hovered hotspot keeps the pointer, else the extent " +
+                 "whose center is nearest wins. Only honored while the interaction settings' " +
+                 "Use Hotspot Extents toggle is on (off = the classic equal columns). Drag the " +
+                 "scene-view line handles. Ignored by the BottomRow selection mode's label layout, " +
+                 "which stays equal-width.")]
+        public bool overrideExtent;
+        [Range(0f, 1f)] public float extentMinOverride = 0.25f;
+        [Range(0f, 1f)] public float extentMaxOverride = 0.75f;
 
         [Header("Action")]
         public HotspotAction action = HotspotAction.Transition;
@@ -170,6 +188,27 @@ namespace Kondo.Slideshow
 
         /// <summary>Hover radius in screen pixels (canvas-unit radius times the canvas scale factor).</summary>
         public float ScreenRadius => Radius * transform.lossyScale.x;
+
+        /// <summary>
+        /// Effective horizontal hover extent (normalized screen X) for the horizontal-only hit
+        /// test. <paramref name="index"/>/<paramref name="count"/> is this hotspot's slot among
+        /// the slide's interactable hotspots in hierarchy order (the classic hit-test column).
+        /// With <paramref name="useAuthored"/> off (the interaction settings' Use Hotspot Extents
+        /// toggle) — or when nothing is authored — this is the equal-width column slot, i.e. the
+        /// original behavior.
+        /// </summary>
+        public void GetExtent01(int index, int count, bool useAuthored, out float min01, out float max01)
+        {
+            if (useAuthored && overrideExtent)
+            {
+                min01 = Mathf.Min(extentMinOverride, extentMaxOverride);
+                max01 = Mathf.Max(extentMinOverride, extentMaxOverride);
+                return;
+            }
+            count = Mathf.Max(count, 1);
+            min01 = index / (float)count;
+            max01 = (index + 1) / (float)count;
+        }
 
         void Awake()
         {
@@ -290,6 +329,36 @@ namespace Kondo.Slideshow
                 indicator.transform.position = PointWorld;
         }
 
+        // Runtime hover-point icon (see HotspotIconView). Spawned lazily so slides authored
+        // before the feature — and styles without the prefab — need no migration.
+        HotspotIconView icon;
+
+        /// <summary>
+        /// Spawn (once) and position the hover-point icon. Called from <see cref="Slide.ResetForEntry"/>
+        /// next to <see cref="PositionIndicator"/> — the root rect is final by then (Awake runs too
+        /// early for <see cref="PointWorld"/>). Spawns even while the style toggle is off so a live
+        /// toggle needs no respawn; visibility is the tick's job.
+        /// </summary>
+        public void EnsureIcon()
+        {
+            if (!IsInteractable || style == null || style.hotspotIconPrefab == null)
+                return;
+            if (icon == null)
+            {
+                icon = Instantiate(style.hotspotIconPrefab, transform);
+                icon.name = "HotspotIcon";
+                icon.transform.SetAsLastSibling();
+            }
+            icon.transform.position = PointWorld;
+        }
+
+        /// <summary>Per-Idle-frame icon drive; see <see cref="HotspotIconView.Tick"/>.</summary>
+        public void TickIcon(float proximity01)
+        {
+            if (icon != null)
+                icon.Tick(iconKind, IsHovered, proximity01, style);
+        }
+
 #if UNITY_EDITOR
         void OnValidate()
         {
@@ -304,7 +373,53 @@ namespace Kondo.Slideshow
             if (cursorKind == CursorKind.Backup)
                 Debug.LogWarning($"[SlideHotspot] {name}: Backup is the cursor's global step-back state (overlays / auto-advance holds drive it) — " +
                                  "authored on a hotspot it shows the step-back look while the fill still tracks approach, an inverted cue. Pick a Nav/Investigate kind.", this);
+            if (overrideExtent && extentMaxOverride < extentMinOverride)
+                (extentMinOverride, extentMaxOverride) = (extentMaxOverride, extentMinOverride);
             ApplyStyle();
+        }
+
+        /// <summary>
+        /// Editor-only: this hotspot's slot among the slide's interactable hotspots in hierarchy
+        /// order — the same order Slide.Awake caches and the hit-test's columnScratch uses.
+        /// </summary>
+        void GetColumnSlot(out int index, out int count)
+        {
+            index = 0;
+            count = 1;
+            Slide slide = GetComponentInParent<Slide>();
+            if (slide == null)
+                return;
+            SlideHotspot[] all = slide.GetComponentsInChildren<SlideHotspot>(true);
+            int n = 0;
+            foreach (SlideHotspot h in all)
+            {
+                if (!h.IsInteractable)
+                    continue;
+                if (h == this)
+                    index = n;
+                n++;
+            }
+            count = Mathf.Max(n, 1);
+        }
+
+        /// <summary>
+        /// Editor-only: the world-space endpoints of this hotspot's effective extent lines,
+        /// spanning the slide rect vertically. Uses the slide root's rect (screen-sized);
+        /// falls back to this hotspot's own rect outside a Slide (both are full-stretch in
+        /// practice). Public (not internal) because the custom editor lives in Assembly-CSharp-Editor.
+        /// </summary>
+        public void GetExtentWorldLines(out Vector3 minBottom, out Vector3 minTop, out Vector3 maxBottom, out Vector3 maxTop)
+        {
+            GetColumnSlot(out int index, out int count);
+            GetExtent01(index, count, useAuthored: true, out float min01, out float max01);
+            Slide slide = GetComponentInParent<Slide>();
+            RectTransform rect = slide != null ? (RectTransform)slide.transform : Rect;
+            var corners = new Vector3[4];
+            rect.GetWorldCorners(corners); // 0 BL, 1 TL, 2 TR, 3 BR
+            minBottom = Vector3.Lerp(corners[0], corners[3], min01);
+            minTop = Vector3.Lerp(corners[1], corners[2], min01);
+            maxBottom = Vector3.Lerp(corners[0], corners[3], max01);
+            maxTop = Vector3.Lerp(corners[1], corners[2], max01);
         }
 
         void OnDrawGizmosSelected()
@@ -318,6 +433,15 @@ namespace Kondo.Slideshow
 
             Vector3 world = PointWorld;
             float worldRadius = Radius * transform.lossyScale.x;
+
+            // Horizontal hover extent: two vertical lines spanning the slide. Cyan = authored
+            // (honored while the interaction settings' Use Hotspot Extents toggle is on),
+            // gray = the derived equal-column slot (the classic behavior either way).
+            GetExtentWorldLines(out Vector3 minBottom, out Vector3 minTop, out Vector3 maxBottom, out Vector3 maxTop);
+            UnityEditor.Handles.color = overrideExtent ? Color.cyan : new Color(0.6f, 0.6f, 0.6f, 0.8f);
+            UnityEditor.Handles.DrawLine(minBottom, minTop);
+            UnityEditor.Handles.DrawLine(maxBottom, maxTop);
+
             UnityEditor.Handles.color = Color.cyan;
             UnityEditor.Handles.DrawWireDisc(world, Vector3.forward, worldRadius);
             string kind = cursorKind.ToString();

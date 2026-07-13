@@ -20,7 +20,10 @@ namespace Kondo.EditorTools
         /// <summary>Design/reference resolution shared by every canvas and slide prefab.</summary>
         public static readonly Vector2 DesignResolution = new Vector2(2880f, 2160f);
 
-        const string StylePath = "Assets/Kondo/Slideshow/Styles/DefaultSlideshowStyle.asset";
+        // Single canonical style asset, alongside the other settings assets. (A second copy
+        // previously lived at Assets/Kondo/Slideshow/Styles/ and was wired to the scene while
+        // the prefabs used this one — a split that made scene-side tuning silently no-op.)
+        internal const string StylePath = "Assets/Kondo/Settings/DefaultSlideshowStyle.asset";
         const string UIEnvironmentScenePath = "Assets/Kondo/Slideshow/UIPrefabEnvironment.unity";
         const string BasePrefabFolder = "Assets/Kondo/Slideshow/Prefabs/Base";
         const string SlidesPrefabFolder = "Assets/Kondo/Slideshow/Prefabs/Slides";
@@ -924,10 +927,11 @@ namespace Kondo.EditorTools
         }
 
         /// <summary>
-        /// Create the minimap prefab once: a floorplan image plus one exactly-overlaid fill per
-        /// SlideRoom (sprites left unassigned for authoring). If the prefab already exists it is
-        /// only upgraded in place with fills for rooms added to the enum since it was built —
-        /// authored sprites and the root's position/size are never touched.
+        /// Create the minimap prefab once: a floorplan image plus one exactly-overlaid fill and
+        /// 'you are here' graphic per SlideRoom (sprites left unassigned for authoring). If the
+        /// prefab already exists it is only upgraded in place with fills/markers for rooms (or
+        /// slots) added since it was built — authored sprites and the root's position/size are
+        /// never touched.
         /// </summary>
         static void EnsureMinimapPrefab(SlideshowStyle style)
         {
@@ -963,7 +967,10 @@ namespace Kondo.EditorTools
             SavePrefab(root, MinimapPrefabPath);
         }
 
-        /// <summary>Add fills for rooms the enum gained since the prefab was built. No-op otherwise.</summary>
+        /// <summary>
+        /// Add fills for rooms the enum gained since the prefab was built, and 'you are here'
+        /// groups to fills built before that slot existed. No-op otherwise.
+        /// </summary>
         static void UpgradeMinimapPrefab(GameObject asset)
         {
             var assetView = asset.GetComponent<MinimapView>();
@@ -971,10 +978,14 @@ namespace Kondo.EditorTools
                 return;
             bool complete = true;
             foreach (SlideRoom room in System.Enum.GetValues(typeof(SlideRoom)))
-                if (room != SlideRoom.None && !HasMinimapFill(assetView, room))
+                if (room != SlideRoom.None)
                 {
-                    complete = false;
-                    break;
+                    MinimapView.RoomFill fill = FindMinimapFill(assetView, room);
+                    if (fill == null || fill.youAreHere == null)
+                    {
+                        complete = false;
+                        break;
+                    }
                 }
             if (complete)
                 return;
@@ -983,9 +994,17 @@ namespace Kondo.EditorTools
             try
             {
                 var view = root.GetComponent<MinimapView>();
+                var rootRect = (RectTransform)root.transform;
                 foreach (SlideRoom room in System.Enum.GetValues(typeof(SlideRoom)))
-                    if (room != SlideRoom.None && !HasMinimapFill(view, room))
-                        view.fills.Add(CreateMinimapFill((RectTransform)root.transform, room));
+                {
+                    if (room == SlideRoom.None)
+                        continue;
+                    MinimapView.RoomFill fill = FindMinimapFill(view, room);
+                    if (fill == null)
+                        view.fills.Add(CreateMinimapFill(rootRect, room));
+                    else if (fill.youAreHere == null)
+                        fill.youAreHere = CreateMinimapOverlayGroup(rootRect, "YouAreHere_" + room);
+                }
                 PrefabUtility.SaveAsPrefabAsset(root, MinimapPrefabPath);
             }
             finally
@@ -994,22 +1013,32 @@ namespace Kondo.EditorTools
             }
         }
 
-        static bool HasMinimapFill(MinimapView view, SlideRoom room)
+        static MinimapView.RoomFill FindMinimapFill(MinimapView view, SlideRoom room)
         {
             foreach (MinimapView.RoomFill fill in view.fills)
                 if (fill.room == room)
-                    return true;
-            return false;
+                    return fill;
+            return null;
         }
 
         static MinimapView.RoomFill CreateMinimapFill(RectTransform parent, SlideRoom room)
         {
-            var go = new GameObject("Fill_" + room, typeof(RectTransform), typeof(CanvasGroup), typeof(Image));
+            return new MinimapView.RoomFill
+            {
+                room = room,
+                group = CreateMinimapOverlayGroup(parent, "Fill_" + room),
+                youAreHere = CreateMinimapOverlayGroup(parent, "YouAreHere_" + room),
+            };
+        }
+
+        static CanvasGroup CreateMinimapOverlayGroup(RectTransform parent, string name)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(CanvasGroup), typeof(Image));
             FullStretch((RectTransform)go.transform, parent);
             go.GetComponent<Image>().raycastTarget = false;
             var group = go.GetComponent<CanvasGroup>();
             group.alpha = 0f;
-            return new MinimapView.RoomFill { room = room, group = group };
+            return group;
         }
 
         static GameObject SavePrefab(GameObject sceneObject, string path)

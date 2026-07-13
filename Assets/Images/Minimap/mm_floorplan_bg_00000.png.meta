@@ -1,5 +1,5 @@
 fileFormatVersion: 2
-guid: 9b4682aee8664e04f86742db749e6dbd
+guid: 88754e61c412c114ca4c29c5d55b2c03
 TextureImporter:
   internalIDToNameTable:
   - first:
@@ -72,7 +72,7 @@ TextureImporter:
   platformSettings:
   - serializedVersion: 4
     buildTarget: DefaultTexturePlatform
-    maxTextureSize: 1024
+    maxTextureSize: 2048
     resizeAlgorithm: 0
     textureFormat: -1
     textureCompression: 1
@@ -103,10 +103,10 @@ TextureImporter:
       name: mm_floorplan_bg_00000_0
       rect:
         serializedVersion: 2
-        x: 114
-        y: 490
-        width: 1820
-        height: 1068
+        x: 347
+        y: 480
+        width: 1354
+        height: 1088
       alignment: 0
       pivot: {x: 0, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}

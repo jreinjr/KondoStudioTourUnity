@@ -25,6 +25,15 @@ namespace Kondo.Slideshow
         /// <summary>Index of the active Nuitrack user's entry in ScreenPoints, or -1 when absent.</summary>
         public int SkeletonPointIndex { get; private set; } = -1;
 
+        /// <summary>
+        /// Raw horizontal aim of the skeleton entry, in screen pixels (bottom-left origin): the
+        /// active user's pre-remap <see cref="AimSample.AimU01"/>. The horizontal column hit-test
+        /// keys off this instead of the drawn cursor (which the SpineHotspotLerp mode pins onto
+        /// hover points, often outside their own column). NaN when absent — no skeleton entry, a
+        /// non-horizontal mode, or the cursor-hold window after tracking loss.
+        /// </summary>
+        public float SkeletonAimX { get; private set; } = float.NaN;
+
         /// <summary>The mouse has moved within the style's active window (kiosk mice park, so this is dev-only in practice). The screensaver reads it as an engagement/wake signal.</summary>
         public bool MouseRecentlyActive => Time.time - lastMouseMoveTime < (style != null ? style.mouseActiveSeconds : 4f);
 
@@ -32,6 +41,7 @@ namespace Kondo.Slideshow
         {
             points.Clear();
             SkeletonPointIndex = -1;
+            SkeletonAimX = float.NaN;
 
             Mouse mouse = Mouse.current;
             if (mouse != null)
@@ -65,12 +75,14 @@ namespace Kondo.Slideshow
                 state.HasUv && state.TimeSinceUV <= pointerManager.cursorHoldSeconds)
             {
                 // Same mapping PointerCursorView uses: UV 0..1, bottom-left origin, full
-                // screen. Hit-test the spring-smoothed DisplayUv — what the user sees is
-                // what dwells. (The hotspot magnet pull is display-only and excluded here.)
+                // screen. The point carries the spring-smoothed DisplayUv (2D-mode hit-testing
+                // and the display-only magnet distance); SkeletonAimX carries the raw aim the
+                // horizontal column hit-test consumes. (The magnet pull is excluded from both.)
                 SkeletonPointIndex = points.Count;
                 points.Add(new Vector2(
                     Mathf.Clamp01(state.DisplayUv.x) * Screen.width,
                     Mathf.Clamp01(state.DisplayUv.y) * Screen.height));
+                SkeletonAimX = state.Sample.HasAimU01 ? state.Sample.AimU01 * Screen.width : float.NaN;
             }
         }
     }

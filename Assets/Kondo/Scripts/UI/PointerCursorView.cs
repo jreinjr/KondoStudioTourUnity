@@ -50,6 +50,20 @@ namespace Kondo.UI
         [Tooltip("Seconds to blend between active and inactive styles.")]
         [Min(0.01f)] public float styleLerpSeconds = 0.15f;
 
+        [Header("Simple Mode")]
+        [Tooltip("Dot diameter (canvas pixels) for an inactive user in Simple cursor mode.")]
+        [Min(1f)] public float simpleDotSize = 28f;
+        [Tooltip("Dot opacity for inactive users in Simple cursor mode.")]
+        [Range(0f, 1f)] public float simpleInactiveAlpha = 0.4f;
+        [Tooltip("Dot opacity for the active user in Simple cursor mode.")]
+        [Range(0f, 1f)] public float simpleActiveAlpha = 0.8f;
+        [Tooltip("Size multiplier applied to the active user's dot in Simple cursor mode.")]
+        [Min(0.01f)] public float simpleActiveScale = 1.5f;
+
+        [Header("Animated Simple Mode")]
+        [Tooltip("Root-scale multiplier applied to the active user's variant graphic in Animated Simple cursor mode (smaller than the full Animated cursor).")]
+        [Min(0.01f)] public float animatedSimpleScale = 0.6f;
+
         [Header("Animated Mode — inactive fallback")]
         [Tooltip("Plain dot shown only while this cursor is inactive (a non-active user); the variant " +
                  "graphic is hidden then. Tinted with the Inactive Style dot color. Animated cursor only — " +
@@ -89,6 +103,15 @@ namespace Kondo.UI
         float backoutProximity;
         /// <summary>Cursor look wanted by the hotspot currently aligned with this cursor (BeckonForward when none).</summary>
         CursorKind cursorKind = CursorKind.BeckonForward;
+        /// <summary>Simple cursor mode (PointerCursorMode.Simple): one plain palette-tinted dot for
+        /// every user — no ring, no depth growth; active differs only by opacity and scale. Set by
+        /// the manager right after Init.</summary>
+        bool simpleMode;
+        /// <summary>Animated Simple cursor mode (PointerCursorMode.AnimatedSimple): the active user's
+        /// variant cursor is restricted to BeckonForward/Backup and scaled by animatedSimpleScale;
+        /// the inactive fallback dot takes the Simple look (palette color, simple sizes/alphas).
+        /// Set by the manager right after Init.</summary>
+        bool animatedSimpleMode;
         Color userTint = Color.white;
         float trailTimer;
         readonly List<TrailGhost> ghosts = new List<TrailGhost>();
@@ -143,6 +166,12 @@ namespace Kondo.UI
         }
 
         public void SetActive(bool active) => isActive = active;
+
+        /// <summary>Switch this view to the Simple look (see <see cref="simpleMode"/>). Called by the manager after Init.</summary>
+        public void SetSimpleMode(bool simple) => simpleMode = simple;
+
+        /// <summary>Switch this view to the Animated Simple look (see <see cref="animatedSimpleMode"/>). Called by the manager after Init.</summary>
+        public void SetAnimatedSimpleMode(bool animatedSimple) => animatedSimpleMode = animatedSimple;
 
         public void SetAlpha(float alpha)
         {
@@ -233,12 +262,36 @@ namespace Kondo.UI
             // variant shows and its hard fill tracks back-out progress — empty at the select line,
             // full at the back-out line — so the fill follows the user's step-back to exit.
             bool backup = AnimatedCursorGraphic.BackupMode;
-            animatedGraphic.SetKind(backup ? CursorKind.Backup : cursorKind);
+            // Animated Simple: only the two beckon looks — hotspot-specific kinds are ignored.
+            CursorKind forward = animatedSimpleMode ? CursorKind.BeckonForward : cursorKind;
+            animatedGraphic.SetKind(backup ? CursorKind.Backup : forward);
             animatedGraphic.SetProgress01(backup ? backoutProximity : proximity);
         }
 
         void ApplyStyle()
         {
+            if (simpleMode)
+            {
+                // One plain dot per user: the palette color at BOTH states (the active user keeps
+                // its color, never the flat active white/orange), differing only by opacity and
+                // scale. No ring, no depth-proximity growth — that feedback lives on the hovered
+                // hotspot's icon instead.
+                if (ringImage != null)
+                    ringImage.enabled = false;
+                if (dotImage != null)
+                {
+                    Color c = userTint;
+                    c.a = Mathf.Lerp(simpleInactiveAlpha, simpleActiveAlpha, styleBlend);
+                    dotImage.color = c;
+                }
+                if (dotRect != null)
+                {
+                    float s = simpleDotSize * Mathf.Lerp(1f, simpleActiveScale, styleBlend);
+                    dotRect.sizeDelta = new Vector2(s, s);
+                }
+                return;
+            }
+
             Color tintedRing = Color.Lerp(inactiveRingColor,
                 new Color(userTint.r, userTint.g, userTint.b, inactiveRingColor.a), userTintStrength);
             Color tintedDot = Color.Lerp(inactiveDotColor,
@@ -249,20 +302,35 @@ namespace Kondo.UI
             if (dotImage != null)
                 dotImage.color = Color.Lerp(tintedDot, activeDotColor, styleBlend);
 
-            // Inactive-fallback dot (animated cursor): always the plain inactive color — it's only
-            // ever visible while inactive, so it doesn't blend toward the active style.
+            // Inactive-fallback dot (animated cursor): only ever visible while inactive, so it
+            // doesn't blend toward the active style. Animated Simple takes the Simple look (full
+            // palette color, simple size/alpha) instead of the plain inactive tint.
             if (inactiveDotImage != null)
-                inactiveDotImage.color = tintedDot;
+            {
+                Color dotColor = tintedDot;
+                if (animatedSimpleMode)
+                {
+                    dotColor = userTint;
+                    dotColor.a = simpleInactiveAlpha;
+                }
+                inactiveDotImage.color = dotColor;
+            }
             if (inactiveDotRect != null)
-                inactiveDotRect.sizeDelta = new Vector2(inactiveDotSize, inactiveDotSize);
+            {
+                float dotDiameter = animatedSimpleMode ? simpleDotSize : inactiveDotSize;
+                inactiveDotRect.sizeDelta = new Vector2(dotDiameter, dotDiameter);
+            }
 
             float overallScale = Mathf.Lerp(sizeScaleAtHover, sizeScaleAtSelect, proximity);
 
             // Animated cursor: no ring/dot to resize, so drive the overall size by scaling the whole
-            // root with the same hover→select multiplier. Blend it out to 1 while inactive so the plain
-            // inactive-fallback dot keeps its authored size.
+            // root with the same hover→select multiplier (× the Animated Simple shrink). Blend it out
+            // to 1 while inactive so the plain inactive-fallback dot keeps its authored size.
             if (isAnimated && rect != null)
-                rect.localScale = Vector3.one * Mathf.Lerp(1f, overallScale, styleBlend);
+            {
+                float activeScale = overallScale * (animatedSimpleMode ? animatedSimpleScale : 1f);
+                rect.localScale = Vector3.one * Mathf.Lerp(1f, activeScale, styleBlend);
+            }
 
             float size = Mathf.Lerp(inactiveSize, activeSize, styleBlend);
             size *= overallScale;

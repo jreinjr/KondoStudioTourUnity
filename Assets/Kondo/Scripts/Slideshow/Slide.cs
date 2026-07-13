@@ -152,6 +152,7 @@ namespace Kondo.Slideshow
             {
                 hotspot.ResetDwell();
                 hotspot.PositionIndicator(); // root rect is final by now; Awake ran too early
+                hotspot.EnsureIcon();        // hover-point icon: spawn/position needs the same final rect
             }
             autoArmed = false;
             if (autoAdvanceIndicator != null)
@@ -348,6 +349,39 @@ namespace Kondo.Slideshow
             if (autoAdvance && autoAdvanceMode == AutoAdvanceMode.OnBackgroundVideoEnd &&
                 backgroundKind != SlideBackgroundKind.VideoOnce)
                 Debug.LogWarning($"[Slide] {name}: auto-advance mode is OnBackgroundVideoEnd but the background kind is {backgroundKind} — it will never fire.", this);
+        }
+
+        /// <summary>
+        /// Editor-only: the connecting line the SpineHotspotLerp cursor's vertical target rides —
+        /// a polyline through the interactable hotspots' hover points in hierarchy order (the
+        /// solver's order, so a backtracking line means mis-ordered children), holding the end
+        /// heights flat out to the slide edges. Drawn unselected so it shows in the prefab stage;
+        /// Handles lines are not pickable.
+        /// </summary>
+        void OnDrawGizmos()
+        {
+            Vector3 first = default, prev = default;
+            bool any = false;
+            UnityEditor.Handles.color = new Color(1f, 0.65f, 0.1f, 0.45f);
+            // Live query: the Awake cache doesn't exist at edit time.
+            foreach (SlideHotspot hotspot in GetComponentsInChildren<SlideHotspot>(true))
+            {
+                if (!hotspot.IsInteractable)
+                    continue;
+                Vector3 point = hotspot.PointWorld;
+                if (any)
+                    UnityEditor.Handles.DrawLine(prev, point);
+                else
+                    first = point;
+                prev = point;
+                any = true;
+            }
+            if (!any)
+                return;
+            var corners = new Vector3[4];
+            ((RectTransform)transform).GetWorldCorners(corners); // 0 BL, 2 TR; canvas is axis-aligned
+            UnityEditor.Handles.DrawLine(new Vector3(corners[0].x, first.y, first.z), first);
+            UnityEditor.Handles.DrawLine(prev, new Vector3(corners[2].x, prev.y, prev.z));
         }
 #endif
     }

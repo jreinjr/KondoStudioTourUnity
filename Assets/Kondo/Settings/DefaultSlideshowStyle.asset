@@ -45,6 +45,15 @@ MonoBehaviour:
     m_PreInfinity: 2
     m_PostInfinity: 2
     m_RotationOrder: 4
+  hotspotIconsEnabled: 1
+  hotspotIconPrefab: {fileID: 1207358947812714123, guid: e7d8fd7915fd79447929f782ada5e20d, type: 3}
+  hotspotIconSize: 150
+  hotspotIconMinScale: 1
+  hotspotIconMaxScale: 2
+  hotspotIconMinAlpha: 0.5
+  hotspotIconMaxAlpha: 1
+  hotspotIconPulseSeconds: 2
+  hotspotIconPulseAmount: 0.2
   navigationGuard: 2
   navigationDebounceSeconds: 1
   indicatorColor: {r: 1, g: 1, b: 1, a: 1}
@@ -77,7 +86,11 @@ MonoBehaviour:
   rowFont: {fileID: 11400000, guid: f69ead424b06a644c9ad9f8adb6cd45a, type: 2}
   rowFontSize: 54
   rowFadeSeconds: 0.25
-  minimapFillOpacity: 0.567
+  minimapFillOpacityMin: 0.3
+  minimapFillOpacityMax: 0.6
+  minimapFillPulseSeconds: 2
+  minimapYouAreHereColorA: {r: 0.8584906, g: 0.10933607, b: 0.10933607, a: 1}
+  minimapYouAreHereColorB: {r: 1, g: 1, b: 1, a: 1}
   minimapFadeSeconds: 0.6
   helperFont: {fileID: 11400000, guid: f69ead424b06a644c9ad9f8adb6cd45a, type: 2}
   helperFontSize: 56

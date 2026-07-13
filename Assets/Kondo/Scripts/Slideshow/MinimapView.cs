@@ -1,14 +1,19 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace Kondo.Slideshow
 {
     /// <summary>
     /// Floor-plan graphic highlighting the room the current slide belongs to: a static
     /// floorplan image with one exactly-overlaid fill sprite per <see cref="SlideRoom"/>,
-    /// the active room's fill at <see cref="SlideshowStyle.minimapFillOpacity"/>, the rest
-    /// at 0. The <see cref="SlideshowController"/> owns room and visibility (hidden while
+    /// the active room's fill pulsing between <see cref="SlideshowStyle.minimapFillOpacityMin"/>
+    /// and <see cref="SlideshowStyle.minimapFillOpacityMax"/>, the rest at 0. Each room can
+    /// also carry a "you are here" graphic that sits at full alpha while its room is active
+    /// (so it fades only with the whole minimap, like the floorplan — its opacity never
+    /// pulses), while its tint cycles between two style colors in step with the fill pulse.
+    /// The <see cref="SlideshowController"/> owns room and visibility (hidden while
     /// asleep, during transitions and overlays, and on slides tagged
     /// <see cref="SlideRoom.None"/>; re-shown when a slide settles into Idle).
     /// All fades ease toward their targets in Update, mirroring
@@ -21,6 +26,9 @@ namespace Kondo.Slideshow
         {
             public SlideRoom room;
             public CanvasGroup group;
+            [Tooltip("Optional 'you are here' graphic; full alpha while this room is active, never pulses.")]
+            public CanvasGroup youAreHere;
+            [NonSerialized] public Image youAreHereImage;
         }
 
         public SlideshowStyle style;
@@ -38,15 +46,29 @@ namespace Kondo.Slideshow
             if (rootGroup != null)
                 rootGroup.alpha = 0f;
             foreach (RoomFill fill in fills)
+            {
                 if (fill.group != null)
                     fill.group.alpha = 0f;
+                if (fill.youAreHere != null)
+                {
+                    fill.youAreHere.alpha = 0f;
+                    fill.youAreHereImage = fill.youAreHere.GetComponent<Image>();
+                }
+            }
         }
 
         void Update()
         {
             float fade = style != null ? style.minimapFadeSeconds : 0.4f;
             float step = Time.deltaTime / Mathf.Max(fade, 1e-3f);
-            float opacity = style != null ? style.minimapFillOpacity : 0.6f;
+            float opacityMin = style != null ? style.minimapFillOpacityMin : 0.3f;
+            float opacityMax = style != null ? style.minimapFillOpacityMax : 0.6f;
+            float period = style != null ? style.minimapFillPulseSeconds : 2f;
+            float pulse = 0.5f - 0.5f * Mathf.Cos(2f * Mathf.PI * Time.time / Mathf.Max(period, 1e-3f));
+            float opacity = Mathf.Lerp(opacityMin, opacityMax, pulse);
+            Color hereColor = style != null
+                ? Color.Lerp(style.minimapYouAreHereColorA, style.minimapYouAreHereColorB, pulse)
+                : Color.white;
             if (rootGroup != null)
             {
                 float rootTarget = visible && currentRoom != SlideRoom.None ? 1f : 0f;
@@ -55,11 +77,21 @@ namespace Kondo.Slideshow
             }
             foreach (RoomFill fill in fills)
             {
-                if (fill.group == null)
-                    continue;
-                float target = fill.room == currentRoom ? opacity : 0f;
-                if (!Mathf.Approximately(fill.group.alpha, target))
-                    fill.group.alpha = Mathf.MoveTowards(fill.group.alpha, target, step);
+                bool active = fill.room == currentRoom;
+                if (fill.group != null)
+                {
+                    float target = active ? opacity : 0f;
+                    if (!Mathf.Approximately(fill.group.alpha, target))
+                        fill.group.alpha = Mathf.MoveTowards(fill.group.alpha, target, step);
+                }
+                if (fill.youAreHere != null)
+                {
+                    float target = active ? 1f : 0f;
+                    if (!Mathf.Approximately(fill.youAreHere.alpha, target))
+                        fill.youAreHere.alpha = Mathf.MoveTowards(fill.youAreHere.alpha, target, step);
+                    if (fill.youAreHereImage != null && fill.youAreHereImage.color != hereColor)
+                        fill.youAreHereImage.color = hereColor;
+                }
             }
         }
 

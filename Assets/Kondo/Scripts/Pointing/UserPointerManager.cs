@@ -94,6 +94,11 @@ namespace Kondo.Pointing
         public float closestMinHoldSeconds => settings != null ? settings.closestMinHoldSeconds : 1f;
         public float maxHoverZ => settings != null ? settings.maxHoverZ : 2.5f;
         public float maxSelectZ => settings != null ? settings.maxSelectZ : 1.5f;
+        static readonly AnimationCurve FallbackDepthProximityCurve = AnimationCurve.Linear(0f, 0f, 1f, 1f);
+        public AnimationCurve depthProximityCurve =>
+            settings != null && settings.depthProximityCurve != null && settings.depthProximityCurve.length > 0
+                ? settings.depthProximityCurve
+                : FallbackDepthProximityCurve;
         public bool overrideBackoutZ => settings != null && settings.overrideBackoutZ;
         public float maxBackoutZOverride => settings != null ? settings.maxBackoutZOverride : 2.0f;
 
@@ -186,6 +191,7 @@ namespace Kondo.Pointing
         PointingMode lastPointingMode;
         NuitrackInputSource lastInputSource;
         ActiveUserMode lastActiveUserMode;
+        PointerCursorMode lastCursorMode;
         InteractionSettings lastSettings;
         VenueSettings lastVenue;
 
@@ -201,22 +207,29 @@ namespace Kondo.Pointing
         [System.NonSerialized] public bool SuppressCursors;
 
         readonly List<Vector2> hotspotLerpPoints = new List<Vector2>();
+        readonly List<float> hotspotLerpCentersU = new List<float>();
         float hotspotLerpPointsSetTime = float.NegativeInfinity;
-        static readonly System.Comparison<Vector2> ByScreenX = (a, b) => a.x.CompareTo(b.x);
 
         /// <summary>
         /// Current slide's interactable hotspot hover points (screen UV), written by the slideshow
         /// layer each Idle frame for the SpineHotspotLerp mode (mirroring the magnetism write-back).
-        /// Stored sorted by screen X; expires if not refreshed (transitions, overlays, sleep),
-        /// which drops that mode back to plain spine pointing.
+        /// Stored in the caller's order — the slide's interactable hotspots in hierarchy order —
+        /// so lerp-point k, hit-test zone k, and bottom-row slot k are always the same hotspot.
+        /// <paramref name="centersU"/> pairs 1:1: the zone centers (normalized screen X, the
+        /// effective-extent centers) the glide snaps to, matching the hit-test's hover extents;
+        /// null keeps the classic equal-column centers. Expires if not refreshed (transitions,
+        /// overlays, sleep), which drops that mode back to plain spine pointing.
         /// </summary>
-        public void SetHotspotLerpPoints(IReadOnlyList<Vector2> pointsUv)
+        public void SetHotspotLerpPoints(IReadOnlyList<Vector2> pointsUv, IReadOnlyList<float> centersU = null)
         {
             hotspotLerpPoints.Clear();
             if (pointsUv != null)
                 for (int i = 0; i < pointsUv.Count; i++)
                     hotspotLerpPoints.Add(pointsUv[i]);
-            hotspotLerpPoints.Sort(ByScreenX);
+            hotspotLerpCentersU.Clear();
+            if (centersU != null)
+                for (int i = 0; i < centersU.Count; i++)
+                    hotspotLerpCentersU.Add(centersU[i]);
             hotspotLerpPointsSetTime = Time.time;
         }
 
@@ -229,6 +242,7 @@ namespace Kondo.Pointing
             lastPointingMode = pointingMode;
             lastInputSource = inputSource;
             lastActiveUserMode = activeUserMode;
+            lastCursorMode = cursorMode;
             lastSettings = settings;
             lastVenue = venue;
             activeSelector = BuildActiveSelector();
@@ -293,6 +307,8 @@ namespace Kondo.Pointing
             // falls back to plain spine pointing outside Idle.
             IReadOnlyList<Vector2> lerpPoints =
                 hotspotLerpPoints.Count > 0 && now - hotspotLerpPointsSetTime < 0.1f ? hotspotLerpPoints : null;
+            IReadOnlyList<float> lerpCenters =
+                lerpPoints != null && hotspotLerpCentersU.Count == lerpPoints.Count ? hotspotLerpCentersU : null;
 
             removalScratch.Clear();
             foreach (var kv in states)
@@ -310,7 +326,7 @@ namespace Kondo.Pointing
 
                 st.Sample = st.Solver.Update(new PointingFrame(user, dt, roomFromSensor, screen, maxHoverZ, maxSelectZ,
                                                                RoomXAtLeftEdgeMeters, RoomXAtRightEdgeMeters, lerpPoints,
-                                                               kv.Key == ActiveUserId));
+                                                               kv.Key == ActiveUserId, lerpCenters));
                 st.HasBody = st.Solver.HasBody;
                 st.BodyPosition = st.Solver.BodyPosition;
 
@@ -425,6 +441,7 @@ namespace Kondo.Pointing
                 lastVenue = venue;
                 lastPointingMode = pointingMode;
                 lastInputSource = inputSource;
+                lastCursorMode = cursorMode;
                 ClearAllStates();
             }
             if (pointingMode != lastPointingMode)
@@ -438,6 +455,13 @@ namespace Kondo.Pointing
             {
                 lastInputSource = inputSource;
                 // Live and recorded skeletons must never blend in one solver/filter history.
+                ClearAllStates();
+            }
+            if (cursorMode != lastCursorMode)
+            {
+                lastCursorMode = cursorMode;
+                // The prefab choice and the simple-mode flag are baked into each instantiated
+                // view at CreateState time, so a live cursor-mode change must rebuild them.
                 ClearAllStates();
             }
             if (activeSelector == null || activeUserMode != lastActiveUserMode)
@@ -490,7 +514,8 @@ namespace Kondo.Pointing
         {
             var st = new PointerState { UserId = id, LastSeenTime = now, FirstSeenArrival = nextArrival++ };
             st.Solver = BuildSolver();
-            PointerCursorView prefab = cursorMode == PointerCursorMode.Animated && animatedCursorPrefab != null
+            bool wantsAnimated = cursorMode == PointerCursorMode.Animated || cursorMode == PointerCursorMode.AnimatedSimple;
+            PointerCursorView prefab = wantsAnimated && animatedCursorPrefab != null
                 ? animatedCursorPrefab
                 : cursorPrefab;
             if (prefab != null && cursorCanvas != null)
@@ -498,6 +523,8 @@ namespace Kondo.Pointing
                 st.View = Instantiate(prefab, cursorCanvas);
                 st.View.name = $"PointerCursor_User{id}";
                 st.View.Init(cursorCanvas);
+                st.View.SetSimpleMode(cursorMode == PointerCursorMode.Simple);
+                st.View.SetAnimatedSimpleMode(cursorMode == PointerCursorMode.AnimatedSimple);
                 st.View.SetAlpha(0f);
                 if (userPalette != null && userPalette.Length > 0)
                 {
@@ -573,18 +600,26 @@ namespace Kondo.Pointing
                 st.View.SetAlpha(st.Alpha);
                 st.View.SetProximity(DepthProximity01(st));
                 st.View.SetBackoutProximity(DepthBackoutProximity01(st));
-                // Hovered hotspot kind expires like magnetism when the slideshow stops refreshing it
-                // (transitions / non-Idle), so the animated cursor drops back to its neutral variant.
-                bool kindFresh = Time.time - st.HotspotKindSetTime < 0.1f;
-                st.View.SetCursorKind(kindFresh ? st.HoveredCursorKind : CursorKind.BeckonForward);
-                if (st.HasUv)
+                // While the slideshow suppresses cursors (transition fade-out), freeze the drawn
+                // position and variant so the cursor fades away in place — the magnet /
+                // hotspot-lerp / kind writebacks expire mid-fade and would otherwise retarget
+                // it while still visible. Suppression outlasts the fade, so position resumes
+                // only once the cursor is fully transparent.
+                if (!SuppressCursors)
                 {
-                    Vector2 shown = st.DisplayUv;
-                    // Display-only magnetism toward a hovered hotspot; stale data expires
-                    // automatically when the slideshow layer stops refreshing it.
-                    if (st.MagnetWeight > 0f && Time.time - st.MagnetSetTime < 0.1f)
-                        shown = Vector2.Lerp(shown, st.MagnetUv, st.MagnetWeight);
-                    st.View.SetUV(shown);
+                    // Hovered hotspot kind expires like magnetism when the slideshow stops refreshing it
+                    // (overlays / non-Idle), so the animated cursor drops back to its neutral variant.
+                    bool kindFresh = Time.time - st.HotspotKindSetTime < 0.1f;
+                    st.View.SetCursorKind(kindFresh ? st.HoveredCursorKind : CursorKind.BeckonForward);
+                    if (st.HasUv)
+                    {
+                        Vector2 shown = st.DisplayUv;
+                        // Display-only magnetism toward a hovered hotspot; stale data expires
+                        // automatically when the slideshow layer stops refreshing it.
+                        if (st.MagnetWeight > 0f && Time.time - st.MagnetSetTime < 0.1f)
+                            shown = Vector2.Lerp(shown, st.MagnetUv, st.MagnetWeight);
+                        st.View.SetUV(shown);
+                    }
                 }
             }
         }
@@ -592,16 +627,19 @@ namespace Kondo.Pointing
         /// <summary>
         /// 0..1 depth progress for the inner-dot growth: 0 at (or beyond) the Hover-zone distance
         /// (far), 1 at (or within) the Select-zone distance (close). No body (e.g. MouseOverride)
-        /// reports fully close so the dev cursor shows a full dot.
+        /// reports fully close so the dev cursor shows a full dot. The linear Z progress is
+        /// remapped through <see cref="depthProximityCurve"/> before it reaches any consumer.
         /// </summary>
         public float DepthProximity01(PointerState st)
         {
-            if (st == null || !st.HasBody)
-                return 1f;
-            float zSpan = maxHoverZ - maxSelectZ;
-            if (Mathf.Abs(zSpan) < 1e-4f)
-                return 1f;
-            return Mathf.Clamp01((maxHoverZ - st.BodyPosition.z) / zSpan);
+            float t = 1f; // no body (MouseOverride) / degenerate span → fully close
+            if (st != null && st.HasBody)
+            {
+                float zSpan = maxHoverZ - maxSelectZ;
+                if (Mathf.Abs(zSpan) >= 1e-4f)
+                    t = Mathf.Clamp01((maxHoverZ - st.BodyPosition.z) / zSpan);
+            }
+            return Mathf.Clamp01(depthProximityCurve.Evaluate(t));
         }
 
         /// <summary>

@@ -73,6 +73,8 @@ namespace Kondo.Pointing
                 HasScreenUV = true,
                 ScreenUV = new Vector2(uvX, Mathf.Clamp01(v)),
                 OnScreen = uvX >= 0f && uvX <= 1f,
+                HasAimU01 = true,
+                AimU01 = uvX, // uniform with the other horizontal-only modes
             };
         }
     }
