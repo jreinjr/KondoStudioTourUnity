@@ -176,9 +176,12 @@ namespace Kondo.Core
         public HotspotSelectionMode hotspotMode = HotspotSelectionMode.InImage;
 
         [Tooltip("Horizontal-only pointing: honor each hotspot's authored Override Extent (its two " +
-                 "vertical hover lines) instead of the classic equal-width columns. Hotspots without " +
-                 "an authored extent keep their equal-column slot either way, so mixed slides stay " +
-                 "coherent. Off = the original equal-columns behavior everywhere. Switchable live in Play mode.")]
+                 "vertical hover lines) as its floor-zone edges instead of the derived ones " +
+                 "(midpoints to the neighboring zone centers, screen edges outermost). Zones stay " +
+                 "centered on the authored hover points either way — that center is the cursor's " +
+                 "snap peak — and hotspots without an authored extent keep the derived edges, so " +
+                 "mixed slides stay coherent. The zones drive both the hover hit-test and the " +
+                 "SpineHotspotLerp cursor's snap. Switchable live in Play mode.")]
         public bool useHotspotExtents = false;
 
         [Tooltip("Wake when any tracked body is within the depth Hover zone (z <= maxHoverZ). Scans ALL tracked bodies, not just the active user — a non-pointing visitor never becomes active under the pointing selectors.")]

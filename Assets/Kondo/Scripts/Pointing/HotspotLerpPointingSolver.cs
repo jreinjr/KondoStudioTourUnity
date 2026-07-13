@@ -4,18 +4,19 @@ using UnityEngine;
 namespace Kondo.Pointing
 {
     /// <summary>
-    /// Horizontal-only pointing that glides hotspot-to-hotspot: composes a
+    /// Horizontal-only pointing that rides the hover-point polyline: composes a
     /// <see cref="SpinePointingSolver"/> for the body reference and the spine screen fraction u
-    /// (flipX, venue edges, depth-line fallback all included), then remaps the cursor onto the
+    /// (flipX, venue edges, depth-line fallback all included), then snaps the cursor toward the
     /// current slide's hotspot hover points carried on the frame (screen UV, in slide-hierarchy
-    /// order — the same index space as the slideshow's hit-test columns and bottom-row slots —
-    /// pushed by the slideshow layer). With n points, zone centers sit at (i+0.5)/n, and the
-    /// polyline connecting the hover points, stretched over those centers, is the horizontal
-    /// baseline: at a center the cursor sits exactly on that hotspot's point, at a zone edge on
-    /// the midpoint between adjacent points. The <see cref="HotspotLerpConfig"/> horizontal curve
-    /// (X: 1 = zone center, 0 = zone edges) pulls that baseline toward the NEAREST zone's point —
-    /// 0 rides the polyline, 1 snaps hotspot-to-hotspot at zone edges — so the raw spine u only
-    /// ever picks the position along the polyline, never the displayed X directly. The vertical
+    /// order — the same index space as the slideshow's hit-test zones and bottom-row slots —
+    /// pushed by the slideshow layer). The horizontal baseline is u itself, so the cursor traces
+    /// the polyline through the hover points — flat out to the screen edges past the outermost
+    /// points, exactly the line the Slide gizmo draws — via the vertical evaluation below. Each
+    /// hotspot's floor zone (min/center/max, carried on the frame and shared with the hover
+    /// hit-test: point-centered midpoint zones, or authored extents when honored) drives the
+    /// <see cref="HotspotLerpConfig"/> horizontal curve (X: 1 = zone center, 0 = at/beyond the
+    /// zone edges), which pulls the baseline toward that zone's hover point — 0 rides the
+    /// polyline at the raw spine position, 1 snaps hotspot-to-hotspot within zones. The vertical
     /// rises from the horizontal-pointing
     /// hover line onto the polyline connecting the hover points — evaluated at the cursor's
     /// displayed X, holding the end heights flat outward from the first/last point — as the
@@ -50,58 +51,62 @@ namespace Kondo.Pointing
 
             int n = points.Count;
             // Raw spine fraction. The sample's AimU01 carries this same u out to the slideshow's
-            // extent hit-test, so the remap below must only ever touch ScreenUV.
+            // zone hit-test, so the remap below must only ever touch ScreenUV.
             float u = sample.ScreenUV.x;
 
-            // Zone centers: the effective-extent centers carried on the frame (matching the
-            // hit-test's hover extents), else the classic equal columns c_i = (i + 0.5) / n.
-            IReadOnlyList<float> centers =
-                frame.HotspotZoneCentersU != null && frame.HotspotZoneCentersU.Count == n
-                    ? frame.HotspotZoneCentersU
+            // Floor zones (x = min, y = center, z = max): the effective zones carried on the
+            // frame (matching the hit-test's hover zones); when absent/stale, zones derived from
+            // the hover points themselves (point-centered, midpoint boundaries, screen edges
+            // outermost) — never even columns, so the glide always follows the authored points.
+            IReadOnlyList<Vector3> zones =
+                frame.HotspotZonesU != null && frame.HotspotZonesU.Count == n
+                    ? frame.HotspotZonesU
                     : null;
-            float Center(int idx) => centers != null ? centers[idx] : (idx + 0.5f) / n;
-
-            // Baseline: the lerped hover point over the zone centers; u past the end centers
-            // pins to the end hotspots (InverseLerp clamps).
-            Vector2 p;
-            int k; // nearest zone center to u: the snap target and the influence distance below
-            if (n == 1)
+            Vector3 Zone(int idx)
             {
-                p = points[0];
-                k = 0;
-            }
-            else
-            {
-                // Smallest segment [c_i, c_i+1] containing u (linear scan; n is tiny). Assumes
-                // centers are left-to-right — the slideshow warns per slide when they are not.
-                int i = 0;
-                while (i < n - 2 && u >= Center(i + 1))
-                    i++;
-                float t = Mathf.InverseLerp(Center(i), Center(i + 1), u);
-                p = Vector2.Lerp(points[i], points[i + 1], t);
-                k = t < 0.5f ? i : i + 1;
+                if (zones != null)
+                    return zones[idx];
+                float min = idx == 0 ? 0f : (points[idx - 1].x + points[idx].x) * 0.5f;
+                float max = idx == n - 1 ? 1f : (points[idx].x + points[idx + 1].x) * 0.5f;
+                return new Vector3(min, points[idx].x, max);
             }
 
-            // Horizontal influence: 0 distance at the nearest zone center, 1 half a zone away —
-            // the midpoint gap to the adjacent center on u's side (edge zones use their single
-            // neighbor gap), which for equal columns is the old 1/(2n) everywhere.
-            float halfGap;
-            if (n == 1)
-                halfGap = 0.5f;
-            else if (k == 0)
-                halfGap = (Center(1) - Center(0)) * 0.5f;
-            else if (k == n - 1)
-                halfGap = (Center(n - 1) - Center(n - 2)) * 0.5f;
-            else
-                halfGap = (u >= Center(k) ? Center(k + 1) - Center(k) : Center(k) - Center(k - 1)) * 0.5f;
-            float d01 = Mathf.Clamp01(Mathf.Abs(u - Center(k)) / Mathf.Max(halfGap, 1e-4f));
+            // Nearest zone k: the zone containing u with the nearest center (the hit-test's
+            // overlap rule, minus its hover stickiness), else the nearest center outright
+            // (authored extents may leave gaps — there the pull fades to zero anyway).
+            int k = 0, kContained = -1;
+            float bestContainedDist = float.MaxValue, bestCenterDist = float.MaxValue;
+            for (int i = 0; i < n; i++)
+            {
+                Vector3 z = Zone(i);
+                float d = Mathf.Abs(u - z.y);
+                if (u >= z.x && u <= z.z && d < bestContainedDist)
+                {
+                    bestContainedDist = d;
+                    kContained = i;
+                }
+                if (d < bestCenterDist)
+                {
+                    bestCenterDist = d;
+                    k = i;
+                }
+            }
+            if (kContained >= 0)
+                k = kContained;
+
+            // Horizontal influence: proximity to zone k's center, normalized per side to the
+            // zone's own edges — 0 at the center, 1 at/beyond its extent lines.
+            Vector3 zk = Zone(k);
+            float side = u >= zk.y ? zk.z - zk.y : zk.y - zk.x;
+            float d01 = Mathf.Clamp01(Mathf.Abs(u - zk.y) / Mathf.Max(side, 1e-4f));
             // Curve X axis is proximity to the zone center (1 there, 0 at the zone edges),
             // mirrored around each center.
             float w = Mathf.Clamp01(config.horizontalInfluence.Evaluate(1f - d01));
 
-            // Final displayed X: the polyline baseline pulled toward the nearest zone's hover
-            // point by the horizontal curve — 0 rides the polyline, 1 snaps hotspot-to-hotspot.
-            float x = Mathf.Lerp(p.x, points[k].x, w);
+            // Final displayed X: the raw spine u — which rides the hover-point polyline via the
+            // vertical evaluation below, flat out to the screen edges — pulled toward the nearest
+            // zone's hover point by the horizontal curve.
+            float x = Mathf.Lerp(u, points[k].x, w);
 
             // Vertical target: the polyline connecting the hover points, evaluated at the
             // DISPLAYED x — not at u over the zone centers, where points authored away from

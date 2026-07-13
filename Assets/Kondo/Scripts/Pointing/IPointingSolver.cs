@@ -21,7 +21,7 @@ namespace Kondo.Pointing
         MouseOverride,
         [Tooltip("Development/override: mouse X drives the cursor X; mouse Y drives a virtual standing distance (Hover zone at 10% screen height, Select zone at 50%) instead of the cursor Y, so the depth-zone interaction can be tested from the mouse.")]
         MouseOverrideWithDistance,
-        [Tooltip("Horizontal-only: like SpineHorizontal, but the cursor glides hotspot-to-hotspot. The screen splits into one zone per hotspot on the current slide (centers at (i+0.5)/n): at a zone center the cursor sits exactly on that hotspot's hover point, between centers it lerps between adjacent hover points, and the Hotspot Lerp curve blends the horizontal back toward the pure spine position with distance from the center. Falls back to SpineHorizontal when the slide has no interactable hotspots.")]
+        [Tooltip("Horizontal-only: like SpineHorizontal, but the cursor rides the polyline through the current slide's hotspot hover points (flat out to the screen edges past the outermost points), and each hotspot's floor zone — shared with the hover hit-test: centered on its hover point by default, or its authored extent when honored — pulls the cursor onto that hover point via the Hotspot Lerp curve as the user nears the zone center. Falls back to SpineHorizontal when the slide has no interactable hotspots.")]
         SpineHotspotLerp,
     }
 
@@ -60,11 +60,14 @@ namespace Kondo.Pointing
         /// bottom-row slot k. Pushed by the slideshow layer each Idle frame; null when absent
         /// or stale. Consumed by <see cref="PointingMode.SpineHotspotLerp"/>.</summary>
         public readonly IReadOnlyList<Vector2> HotspotPointsUv;
-        /// <summary>Zone centers (normalized screen X) paired 1:1 with <see cref="HotspotPointsUv"/>:
-        /// the effective-extent centers the SpineHotspotLerp glide snaps to, matching the hit-test's
-        /// hover extents. Null (or count-mismatched) falls back to the classic equal-column centers
-        /// (i+0.5)/n.</summary>
-        public readonly IReadOnlyList<float> HotspotZoneCentersU;
+        /// <summary>Effective floor zones (normalized screen X: x = min, y = center, z = max)
+        /// paired 1:1 with <see cref="HotspotPointsUv"/> — the same zones the slideshow's
+        /// horizontal hover hit-test uses. Centers sit at the authored hover points; edges at
+        /// the midpoints between adjacent centers, or the authored extent lines when honored.
+        /// The SpineHotspotLerp influence snaps toward a hotspot's hover point within its zone.
+        /// Null (or count-mismatched) falls back to zones derived from the hover points
+        /// themselves.</summary>
+        public readonly IReadOnlyList<Vector3> HotspotZonesU;
         /// <summary>Whether this user is the manager's active user (as of the previous frame —
         /// solvers run before this frame's active-user selection). Consumed by
         /// <see cref="PointingMode.SpineHotspotLerp"/> for <see cref="HotspotLerpConfig.verticallyUncappedInactiveCursors"/>.</summary>
@@ -72,7 +75,7 @@ namespace Kondo.Pointing
 
         public PointingFrame(UserData user, float dt, Matrix4x4 roomFromSensor, ProjectionScreen screen, float hoverZ, float selectZ,
                              float roomXAtLeftEdge, float roomXAtRightEdge, IReadOnlyList<Vector2> hotspotPointsUv = null,
-                             bool isActiveUser = false, IReadOnlyList<float> hotspotZoneCentersU = null)
+                             bool isActiveUser = false, IReadOnlyList<Vector3> hotspotZonesU = null)
         {
             User = user;
             Dt = dt;
@@ -83,7 +86,7 @@ namespace Kondo.Pointing
             RoomXAtLeftEdge = roomXAtLeftEdge;
             RoomXAtRightEdge = roomXAtRightEdge;
             HotspotPointsUv = hotspotPointsUv;
-            HotspotZoneCentersU = hotspotZoneCentersU;
+            HotspotZonesU = hotspotZonesU;
             IsActiveUser = isActiveUser;
         }
     }
@@ -177,7 +180,7 @@ namespace Kondo.Pointing
     [Serializable]
     public class HotspotLerpConfig
     {
-        [Tooltip("Snap-gravity of the cursor's HORIZONTAL position toward the nearest hotspot's hover point, vs proximity to that hotspot's zone center. X axis: 1 = at the zone center, 0 = at the zone edges (the midpoints between zones / the screen edges). Y axis (clamped 0..1): 0 = ride the hover-point polyline (exact hover point at each zone center, point-midpoint at each zone edge), 1 = X snaps to the nearest zone's hover point. Any value above 0 at X=0 steps sideways when the user crosses a zone edge: a constant 1 snaps hotspot-to-hotspot, while the default Linear(0,0 → 1,1) stays continuous and makes the cursor reach the hover point faster and linger there longer as the user nears the zone center.")]
+        [Tooltip("Snap-gravity of the cursor's HORIZONTAL position toward the nearest hotspot's hover point, vs proximity to that hotspot's floor-zone center. X axis: 1 = at the zone center, 0 = at/beyond the zone's edges (its extent lines). Y axis (clamped 0..1): 0 = ride the hover-point polyline at the raw spine position (flat out to the screen edges past the outermost points), 1 = X snaps to the nearest zone's hover point. Any value above 0 at X=0 steps sideways when the user crosses a zone edge: a constant 1 snaps hotspot-to-hotspot, while the default Linear(0,0 → 1,1) stays continuous and makes the cursor reach the hover point faster and linger there longer as the user nears the zone center.")]
         public AnimationCurve horizontalInfluence = AnimationCurve.Linear(0f, 0f, 1f, 1f);
 
         [Tooltip("Hover-point influence on the cursor's VERTICAL position vs the user's depth. X axis: 0 = at the Hover line (max hover Z), 1 = at the Select line. Y axis (clamped 0..1): 0 = cursor rides the Horizontal Pointing hover line height, 1 = cursor sits on the line connecting the hotspot hover points (evaluated at the cursor's displayed X; flat outward from the first/last point). Default Linear(0,0 → 1,1): at the hover line the cursor rides low, rising onto the hotspot line as the user closes on the select line.")]

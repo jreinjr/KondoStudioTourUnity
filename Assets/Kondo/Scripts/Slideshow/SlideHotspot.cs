@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using Kondo.Pointing;
@@ -70,13 +71,15 @@ namespace Kondo.Slideshow
 
         [Header("Horizontal Extent (horizontal-only pointing)")]
         [Tooltip("Author this hotspot's horizontal hover extent (normalized screen X, 0 = left edge, " +
-                 "1 = right edge) instead of its default equal-width column slot. A pointer between " +
-                 "the two lines hovers this hotspot; gaps between extents hover nothing, and where " +
-                 "extents overlap the already-hovered hotspot keeps the pointer, else the extent " +
-                 "whose center is nearest wins. Only honored while the interaction settings' " +
-                 "Use Hotspot Extents toggle is on (off = the classic equal columns). Drag the " +
-                 "scene-view line handles. Ignored by the BottomRow selection mode's label layout, " +
-                 "which stays equal-width.")]
+                 "1 = right edge) instead of its default zone edges: the midpoints to the neighboring " +
+                 "zone centers, with the screen edges outermost. The zone's center — the cursor's " +
+                 "snap peak — sits at the authored hover point's X either way (clamped into an " +
+                 "authored extent). A pointer between the two lines hovers this hotspot; gaps between " +
+                 "extents hover nothing, and where extents overlap the already-hovered hotspot " +
+                 "keeps the pointer, else the zone whose center is nearest wins. Only honored " +
+                 "while the interaction settings' Use Hotspot Extents toggle is on (off = every " +
+                 "hotspot keeps the derived midpoint edges). Drag the scene-view line handles. " +
+                 "Ignored by the BottomRow selection mode's label layout, which stays equal-width.")]
         public bool overrideExtent;
         [Range(0f, 1f)] public float extentMinOverride = 0.25f;
         [Range(0f, 1f)] public float extentMaxOverride = 0.75f;
@@ -190,25 +193,55 @@ namespace Kondo.Slideshow
         public float ScreenRadius => Radius * transform.lossyScale.x;
 
         /// <summary>
-        /// Effective horizontal hover extent (normalized screen X) for the horizontal-only hit
-        /// test. <paramref name="index"/>/<paramref name="count"/> is this hotspot's slot among
-        /// the slide's interactable hotspots in hierarchy order (the classic hit-test column).
-        /// With <paramref name="useAuthored"/> off (the interaction settings' Use Hotspot Extents
-        /// toggle) — or when nothing is authored — this is the equal-width column slot, i.e. the
-        /// original behavior.
+        /// Effective horizontal floor zones (normalized screen X: x = min, y = center, z = max)
+        /// for <paramref name="hotspots"/> — a slide's interactable hotspots in hierarchy order.
+        /// The one zone definition shared by the horizontal-only hover hit-test and the
+        /// SpineHotspotLerp cursor's snap influence, so the hovered hotspot is always the one the
+        /// cursor is pulled toward. The center — the snap peak — is always the hotspot's authored
+        /// hover point X (clamped into an authored extent). A hotspot with an authored extent
+        /// keeps those edges verbatim while <paramref name="useAuthored"/> (the interaction
+        /// settings' Use Hotspot Extents toggle); otherwise its edges sit at the midpoints
+        /// between adjacent zone centers, with the screen edges outermost. Point X is normalized
+        /// against the slide root rect (== screen X at runtime, where slides are full-stretch),
+        /// so this also works in the prefab stage.
         /// </summary>
-        public void GetExtent01(int index, int count, bool useAuthored, out float min01, out float max01)
+        public static void GetEffectiveZones01(IReadOnlyList<SlideHotspot> hotspots, bool useAuthored, List<Vector3> zones01)
         {
-            if (useAuthored && overrideExtent)
-            {
-                min01 = Mathf.Min(extentMinOverride, extentMaxOverride);
-                max01 = Mathf.Max(extentMinOverride, extentMaxOverride);
+            zones01.Clear();
+            int n = hotspots.Count;
+            if (n == 0)
                 return;
+            Slide slide = hotspots[0].GetComponentInParent<Slide>();
+            RectTransform rect = slide != null ? (RectTransform)slide.transform : hotspots[0].Rect;
+            var corners = new Vector3[4];
+            rect.GetWorldCorners(corners); // 0 BL, 3 BR; the canvas is axis-aligned
+            zoneCenterScratch.Clear();
+            for (int i = 0; i < n; i++)
+            {
+                SlideHotspot h = hotspots[i];
+                float c = Mathf.InverseLerp(corners[0].x, corners[3].x, h.PointWorld.x);
+                if (useAuthored && h.overrideExtent)
+                    c = Mathf.Clamp(c, Mathf.Min(h.extentMinOverride, h.extentMaxOverride),
+                                       Mathf.Max(h.extentMinOverride, h.extentMaxOverride));
+                zoneCenterScratch.Add(c);
             }
-            count = Mathf.Max(count, 1);
-            min01 = index / (float)count;
-            max01 = (index + 1) / (float)count;
+            for (int i = 0; i < n; i++)
+            {
+                SlideHotspot h = hotspots[i];
+                if (useAuthored && h.overrideExtent)
+                {
+                    zones01.Add(new Vector3(Mathf.Min(h.extentMinOverride, h.extentMaxOverride),
+                                            zoneCenterScratch[i],
+                                            Mathf.Max(h.extentMinOverride, h.extentMaxOverride)));
+                    continue;
+                }
+                float min = i == 0 ? 0f : (zoneCenterScratch[i - 1] + zoneCenterScratch[i]) * 0.5f;
+                float max = i == n - 1 ? 1f : (zoneCenterScratch[i] + zoneCenterScratch[i + 1]) * 0.5f;
+                zones01.Add(new Vector3(min, zoneCenterScratch[i], max));
+            }
         }
+
+        static readonly List<float> zoneCenterScratch = new List<float>();
 
         void Awake()
         {
@@ -379,40 +412,38 @@ namespace Kondo.Slideshow
         }
 
         /// <summary>
-        /// Editor-only: this hotspot's slot among the slide's interactable hotspots in hierarchy
-        /// order — the same order Slide.Awake caches and the hit-test's columnScratch uses.
-        /// </summary>
-        void GetColumnSlot(out int index, out int count)
-        {
-            index = 0;
-            count = 1;
-            Slide slide = GetComponentInParent<Slide>();
-            if (slide == null)
-                return;
-            SlideHotspot[] all = slide.GetComponentsInChildren<SlideHotspot>(true);
-            int n = 0;
-            foreach (SlideHotspot h in all)
-            {
-                if (!h.IsInteractable)
-                    continue;
-                if (h == this)
-                    index = n;
-                n++;
-            }
-            count = Mathf.Max(n, 1);
-        }
-
-        /// <summary>
-        /// Editor-only: the world-space endpoints of this hotspot's effective extent lines,
-        /// spanning the slide rect vertically. Uses the slide root's rect (screen-sized);
-        /// falls back to this hotspot's own rect outside a Slide (both are full-stretch in
-        /// practice). Public (not internal) because the custom editor lives in Assembly-CSharp-Editor.
+        /// Editor-only: the world-space endpoints of this hotspot's effective floor-zone lines
+        /// (authored extent honored, else the derived point-centered zone among the slide's
+        /// interactable hotspots), spanning the slide rect vertically. Uses the slide root's rect
+        /// (screen-sized); falls back to this hotspot's own rect outside a Slide (both are
+        /// full-stretch in practice). Public (not internal) because the custom editor lives in
+        /// Assembly-CSharp-Editor.
         /// </summary>
         public void GetExtentWorldLines(out Vector3 minBottom, out Vector3 minTop, out Vector3 maxBottom, out Vector3 maxTop)
         {
-            GetColumnSlot(out int index, out int count);
-            GetExtent01(index, count, useAuthored: true, out float min01, out float max01);
+            float min01 = 0f, max01 = 1f;
             Slide slide = GetComponentInParent<Slide>();
+            if (overrideExtent)
+            {
+                min01 = Mathf.Min(extentMinOverride, extentMaxOverride);
+                max01 = Mathf.Max(extentMinOverride, extentMaxOverride);
+            }
+            else if (slide != null)
+            {
+                // Live query: the Awake cache doesn't exist at edit time.
+                var siblings = new List<SlideHotspot>();
+                foreach (SlideHotspot h in slide.GetComponentsInChildren<SlideHotspot>(true))
+                    if (h.IsInteractable)
+                        siblings.Add(h);
+                int index = siblings.IndexOf(this);
+                if (index >= 0)
+                {
+                    var zones = new List<Vector3>();
+                    GetEffectiveZones01(siblings, useAuthored: true, zones);
+                    min01 = zones[index].x;
+                    max01 = zones[index].z;
+                }
+            }
             RectTransform rect = slide != null ? (RectTransform)slide.transform : Rect;
             var corners = new Vector3[4];
             rect.GetWorldCorners(corners); // 0 BL, 1 TL, 2 TR, 3 BR
@@ -436,7 +467,7 @@ namespace Kondo.Slideshow
 
             // Horizontal hover extent: two vertical lines spanning the slide. Cyan = authored
             // (honored while the interaction settings' Use Hotspot Extents toggle is on),
-            // gray = the derived equal-column slot (the classic behavior either way).
+            // gray = the derived point-centered zone (the default when nothing is authored).
             GetExtentWorldLines(out Vector3 minBottom, out Vector3 minTop, out Vector3 maxBottom, out Vector3 maxTop);
             UnityEditor.Handles.color = overrideExtent ? Color.cyan : new Color(0.6f, 0.6f, 0.6f, 0.8f);
             UnityEditor.Handles.DrawLine(minBottom, minTop);

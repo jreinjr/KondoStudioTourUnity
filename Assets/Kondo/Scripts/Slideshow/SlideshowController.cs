@@ -113,7 +113,7 @@ namespace Kondo.Slideshow
         float lastEngagementTime; // last Idle frame any engagement signal was true; base of the sleep timer
         readonly HashSet<SlideHotspot> hovered = new HashSet<SlideHotspot>();
         readonly List<Vector2> hotspotLerpScratch = new List<Vector2>(); // reused UV buffer for PushHotspotLerpPoints
-        readonly List<float> hotspotLerpCenterScratch = new List<float>(); // reused zone-center buffer (effective-extent centers) for PushHotspotLerpPoints
+        readonly List<Vector3> hotspotZoneScratch = new List<Vector3>(); // reused effective floor-zone buffer (x=min, y=center, z=max) shared by the hit-test and PushHotspotLerpPoints
         Slide lerpOrderWarnedSlide; // one hotspot mis-order warning per slide (PushHotspotLerpPoints)
         readonly List<SlideHotspot> columnScratch = new List<SlideHotspot>(); // reused interactable-hotspot buffer for column hover
 
@@ -319,15 +319,16 @@ namespace Kondo.Slideshow
             float bestDwell = 0f;
 
             // Each pointer hovers at most one hotspot. Two selection schemes:
-            //  • Horizontal-only pointing: each interactable hotspot owns a horizontal extent —
-            //    its equal-width column slot by default, or its authored extent when the settings'
+            //  • Horizontal-only pointing: each interactable hotspot owns a horizontal floor
+            //    zone — centered on its authored hover point (midpoint boundaries, screen edges
+            //    outermost) by default, or its authored extent when the settings'
             //    useHotspotExtents toggle honors overrides (the same zones the SpineHotspotLerp
-            //    cursor glides between). The skeleton's RAW aim X (pre-remap spine u) picks the
-            //    extent — never the drawn cursor, which the lerp pins onto hover points that can
+            //    cursor snaps within). The skeleton's RAW aim X (pre-remap spine u) picks the
+            //    zone — never the drawn cursor, which the lerp pins onto hover points that can
             //    sit outside their own zone — while the dev mouse uses its own X. With default
-            //    extents some hotspot is always hovered; authored extents may leave gaps (nothing
-            //    hovered) or overlap (the already-hovered hotspot wins, else the nearest extent
-            //    center). The already-hovered hotspot's extent is widened by the exit multiplier
+            //    zones some hotspot is always hovered; authored extents may leave gaps (nothing
+            //    hovered) or overlap (the already-hovered hotspot wins, else the nearest zone
+            //    center). The already-hovered hotspot's zone is widened by the exit multiplier
             //    so boundary jitter doesn't flap the dwell between neighbors.
             //  • 2D pointing: the nearest zone point within radius; an already-hovered hotspot
             //    keeps its hover out to radius × the exit multiplier (hysteresis).
@@ -339,11 +340,12 @@ namespace Kondo.Slideshow
             if (horizontalHover)
             {
                 // Interactable hotspots in hierarchy order — the same order PushHotspotLerpPoints
-                // feeds the lerp cursor, so the hovered column is the zone the cursor glides in.
+                // feeds the lerp cursor, so the hovered zone is the zone the cursor snaps in.
                 columnScratch.Clear();
                 foreach (SlideHotspot hotspot in currentSlide.Hotspots)
                     if (hotspot.IsInteractable)
                         columnScratch.Add(hotspot);
+                SlideHotspot.GetEffectiveZones01(columnScratch, useHotspotExtents, hotspotZoneScratch);
             }
             if (screenPoints != null)
             {
@@ -364,15 +366,13 @@ namespace Kondo.Slideshow
                             if (pointers != null && i == pointers.SkeletonPointIndex && !float.IsNaN(pointers.SkeletonAimX))
                                 x = pointers.SkeletonAimX; // the aim picks the extent, never the drawn/remapped cursor
                             x = Mathf.Clamp(x, 0f, Screen.width); // edge-margin pixels behave like the old edge-column clamp
-                            bool useExtents = useHotspotExtents;
                             float bestCenterDist = float.MaxValue;
                             for (int c = 0; c < n; c++)
                             {
-                                columnScratch[c].GetExtent01(c, n, useExtents, out float min01, out float max01);
-                                float min = min01 * Screen.width;
-                                float max = max01 * Screen.width;
+                                float min = hotspotZoneScratch[c].x * Screen.width;
+                                float max = hotspotZoneScratch[c].z * Screen.width;
                                 // Stickiness: the already-hovered hotspot keeps the pointer until
-                                // X clears its extent widened by the exit multiplier, so boundary
+                                // X clears its zone widened by the exit multiplier, so boundary
                                 // jitter doesn't flap the dwell between neighbors.
                                 float slack = columnScratch[c].IsHovered
                                     ? (style.hotspotExitRadiusMultiplier - 1f) * (max - min) * 0.5f
@@ -384,7 +384,7 @@ namespace Kondo.Slideshow
                                     nearest = columnScratch[c];
                                     break;
                                 }
-                                float d = Mathf.Abs(x - (min + max) * 0.5f);
+                                float d = Mathf.Abs(x - hotspotZoneScratch[c].y * Screen.width);
                                 if (d < bestCenterDist)
                                 {
                                     bestCenterDist = d;
@@ -707,9 +707,10 @@ namespace Kondo.Slideshow
 
         /// <summary>
         /// Feed the SpineHotspotLerp pointing mode: push the current slide's interactable
-        /// hotspots' authored hover points (screen UV) to the pointer manager. Refreshed every
-        /// Idle frame like the magnetism write-back; the manager expires them when we stop
-        /// (transitions, overlays, sleep), which drops the mode back to plain spine pointing.
+        /// hotspots' authored hover points (screen UV) and their effective floor zones to the
+        /// pointer manager. Refreshed every Idle frame like the magnetism write-back; the manager
+        /// expires them when we stop (transitions, overlays, sleep), which drops the mode back to
+        /// plain spine pointing.
         /// </summary>
         void PushHotspotLerpPoints(UserPointerManager pm)
         {
@@ -725,17 +726,11 @@ namespace Kondo.Slideshow
                 hotspotLerpScratch.Add(new Vector2(px.x / Screen.width, px.y / Screen.height));
                 columnScratch.Add(hotspot);
             }
-            // Zone centers the glide lerps between: the effective-extent centers, so the cursor's
-            // zones always match the hit-test's (equal-column centers (i+0.5)/n unless extents
-            // are authored AND the settings toggle honors them).
-            hotspotLerpCenterScratch.Clear();
-            bool useExtents = useHotspotExtents;
-            for (int i = 0; i < columnScratch.Count; i++)
-            {
-                columnScratch[i].GetExtent01(i, columnScratch.Count, useExtents, out float min01, out float max01);
-                hotspotLerpCenterScratch.Add((min01 + max01) * 0.5f);
-            }
-            // The glide lerps hierarchy-adjacent points and the hit-test gives zone k to the
+            // Floor zones the snap influence works within: the shared effective zones, so the
+            // cursor's zones always match the hit-test's (point-centered midpoint zones unless
+            // extents are authored AND the settings toggle honors them).
+            SlideHotspot.GetEffectiveZones01(columnScratch, useHotspotExtents, hotspotZoneScratch);
+            // The glide rides hierarchy-adjacent points and the hit-test gives zone k to the
             // k-th interactable hotspot, so both assume the children are authored left-to-right.
             // Equal X values are fine (hotspots sharing one hover point own adjacent zones).
             if (currentSlide != lerpOrderWarnedSlide)
@@ -752,19 +747,19 @@ namespace Kondo.Slideshow
                         break;
                     }
                 }
-                for (int i = 1; i < hotspotLerpCenterScratch.Count; i++)
+                for (int i = 1; i < hotspotZoneScratch.Count; i++)
                 {
-                    if (hotspotLerpCenterScratch[i] < hotspotLerpCenterScratch[i - 1])
+                    if (hotspotZoneScratch[i].y < hotspotZoneScratch[i - 1].y)
                     {
-                        Debug.LogWarning($"[SlideshowController] Slide '{currentSlide.name}': authored hotspot " +
-                            $"extents are not left-to-right in hierarchy order (index {i}) — the SpineHotspotLerp " +
+                        Debug.LogWarning($"[SlideshowController] Slide '{currentSlide.name}': hotspot floor zones " +
+                            $"are not left-to-right in hierarchy order (index {i}) — the SpineHotspotLerp " +
                             "cursor will glide sideways between zones. Reorder the hotspot children or fix the " +
-                            "extents.", currentSlide);
+                            "authored extents.", currentSlide);
                         break;
                     }
                 }
             }
-            pm.SetHotspotLerpPoints(hotspotLerpScratch, hotspotLerpCenterScratch);
+            pm.SetHotspotLerpPoints(hotspotLerpScratch, hotspotZoneScratch);
         }
 
         /// <summary>

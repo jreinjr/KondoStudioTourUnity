@@ -207,7 +207,7 @@ namespace Kondo.Pointing
         [System.NonSerialized] public bool SuppressCursors;
 
         readonly List<Vector2> hotspotLerpPoints = new List<Vector2>();
-        readonly List<float> hotspotLerpCentersU = new List<float>();
+        readonly List<Vector3> hotspotLerpZonesU = new List<Vector3>();
         float hotspotLerpPointsSetTime = float.NegativeInfinity;
 
         /// <summary>
@@ -215,21 +215,22 @@ namespace Kondo.Pointing
         /// layer each Idle frame for the SpineHotspotLerp mode (mirroring the magnetism write-back).
         /// Stored in the caller's order — the slide's interactable hotspots in hierarchy order —
         /// so lerp-point k, hit-test zone k, and bottom-row slot k are always the same hotspot.
-        /// <paramref name="centersU"/> pairs 1:1: the zone centers (normalized screen X, the
-        /// effective-extent centers) the glide snaps to, matching the hit-test's hover extents;
-        /// null keeps the classic equal-column centers. Expires if not refreshed (transitions,
-        /// overlays, sleep), which drops that mode back to plain spine pointing.
+        /// <paramref name="zonesU"/> pairs 1:1: the effective floor zones (normalized screen X:
+        /// x = min, y = center, z = max) the snap influence works within, matching the hit-test's
+        /// hover zones; null lets the solver derive zones from the points themselves. Expires if
+        /// not refreshed (transitions, overlays, sleep), which drops that mode back to plain
+        /// spine pointing.
         /// </summary>
-        public void SetHotspotLerpPoints(IReadOnlyList<Vector2> pointsUv, IReadOnlyList<float> centersU = null)
+        public void SetHotspotLerpPoints(IReadOnlyList<Vector2> pointsUv, IReadOnlyList<Vector3> zonesU = null)
         {
             hotspotLerpPoints.Clear();
             if (pointsUv != null)
                 for (int i = 0; i < pointsUv.Count; i++)
                     hotspotLerpPoints.Add(pointsUv[i]);
-            hotspotLerpCentersU.Clear();
-            if (centersU != null)
-                for (int i = 0; i < centersU.Count; i++)
-                    hotspotLerpCentersU.Add(centersU[i]);
+            hotspotLerpZonesU.Clear();
+            if (zonesU != null)
+                for (int i = 0; i < zonesU.Count; i++)
+                    hotspotLerpZonesU.Add(zonesU[i]);
             hotspotLerpPointsSetTime = Time.time;
         }
 
@@ -307,8 +308,8 @@ namespace Kondo.Pointing
             // falls back to plain spine pointing outside Idle.
             IReadOnlyList<Vector2> lerpPoints =
                 hotspotLerpPoints.Count > 0 && now - hotspotLerpPointsSetTime < 0.1f ? hotspotLerpPoints : null;
-            IReadOnlyList<float> lerpCenters =
-                lerpPoints != null && hotspotLerpCentersU.Count == lerpPoints.Count ? hotspotLerpCentersU : null;
+            IReadOnlyList<Vector3> lerpZones =
+                lerpPoints != null && hotspotLerpZonesU.Count == lerpPoints.Count ? hotspotLerpZonesU : null;
 
             removalScratch.Clear();
             foreach (var kv in states)
@@ -326,7 +327,7 @@ namespace Kondo.Pointing
 
                 st.Sample = st.Solver.Update(new PointingFrame(user, dt, roomFromSensor, screen, maxHoverZ, maxSelectZ,
                                                                RoomXAtLeftEdgeMeters, RoomXAtRightEdgeMeters, lerpPoints,
-                                                               kv.Key == ActiveUserId, lerpCenters));
+                                                               kv.Key == ActiveUserId, lerpZones));
                 st.HasBody = st.Solver.HasBody;
                 st.BodyPosition = st.Solver.BodyPosition;
 
