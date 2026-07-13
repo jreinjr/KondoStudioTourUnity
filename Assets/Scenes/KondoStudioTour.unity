@@ -633,10 +633,18 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 0}
     m_Modifications:
+    - target: {fileID: 1255378618107845676, guid: dccbd6d1b4c52564f91c05091bf31161, type: 3}
+      propertyPath: isPlaceholder
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 1931948514482125520, guid: dccbd6d1b4c52564f91c05091bf31161, type: 3}
       propertyPath: m_Sprite
       value: 
       objectReference: {fileID: -4030810374031410150, guid: 5df423c6376dff74dad3c9bf090320b0, type: 3}
+    - target: {fileID: 2574556050730870138, guid: dccbd6d1b4c52564f91c05091bf31161, type: 3}
+      propertyPath: m_Enabled
+      value: 1
+      objectReference: {fileID: 0}
     - target: {fileID: 3123305137653850656, guid: dccbd6d1b4c52564f91c05091bf31161, type: 3}
       propertyPath: room
       value: 3
@@ -657,6 +665,10 @@ PrefabInstance:
       propertyPath: target.targetSlide
       value: 
       objectReference: {fileID: 1371983338}
+    - target: {fileID: 5229781261145418955, guid: dccbd6d1b4c52564f91c05091bf31161, type: 3}
+      propertyPath: m_Enabled
+      value: 1
+      objectReference: {fileID: 0}
     - target: {fileID: 5564924952883283142, guid: dccbd6d1b4c52564f91c05091bf31161, type: 3}
       propertyPath: m_Pivot.x
       value: 0.5
@@ -740,6 +752,10 @@ PrefabInstance:
     - target: {fileID: 7877587060384258845, guid: dccbd6d1b4c52564f91c05091bf31161, type: 3}
       propertyPath: m_Name
       value: Slide_Wheel
+      objectReference: {fileID: 0}
+    - target: {fileID: 8810522450023683485, guid: dccbd6d1b4c52564f91c05091bf31161, type: 3}
+      propertyPath: isPlaceholder
+      value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -1059,6 +1075,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 0}
     m_Modifications:
+    - target: {fileID: 422324601224261659, guid: f08cd35f57754bb43b922a5ee1ffcfc7, type: 3}
+      propertyPath: m_Enabled
+      value: 1
+      objectReference: {fileID: 0}
     - target: {fileID: 857693174156590466, guid: f08cd35f57754bb43b922a5ee1ffcfc7, type: 3}
       propertyPath: m_Sprite
       value: 
@@ -1163,6 +1183,10 @@ PrefabInstance:
       propertyPath: target.targetSlide
       value: 
       objectReference: {fileID: 729961265}
+    - target: {fileID: 6639308150728032508, guid: f08cd35f57754bb43b922a5ee1ffcfc7, type: 3}
+      propertyPath: isPlaceholder
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 6639308150728032508, guid: f08cd35f57754bb43b922a5ee1ffcfc7, type: 3}
       propertyPath: target.targetSlide
       value: 
@@ -2065,6 +2089,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 0}
     m_Modifications:
+    - target: {fileID: 4436629580712239267, guid: cbca9ae8ccea2254ea20f55cc71dd43e, type: 3}
+      propertyPath: isPlaceholder
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 5564924952883283142, guid: cbca9ae8ccea2254ea20f55cc71dd43e, type: 3}
       propertyPath: m_Pivot.x
       value: 0.5
@@ -2149,6 +2177,10 @@ PrefabInstance:
       propertyPath: target.targetSlide
       value: 
       objectReference: {fileID: 729961265}
+    - target: {fileID: 7236714446208798788, guid: cbca9ae8ccea2254ea20f55cc71dd43e, type: 3}
+      propertyPath: m_Enabled
+      value: 1
+      objectReference: {fileID: 0}
     - target: {fileID: 7250707874145155836, guid: cbca9ae8ccea2254ea20f55cc71dd43e, type: 3}
       propertyPath: iconKind
       value: 3
