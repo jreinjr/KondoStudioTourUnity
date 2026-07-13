@@ -81,7 +81,7 @@ MonoBehaviour:
     verticalOffsetPixels: 50
     verticallyUncappedInactiveCursors: 0
   jointFilter:
-    minConfidence: 0.5
+    minConfidence: 0.2
     requireGoodDepth: 1
     maxExtrapolationSeconds: 0.3
     extrapolationHalfLifeSeconds: 0.15

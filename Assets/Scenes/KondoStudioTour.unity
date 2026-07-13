@@ -2093,6 +2093,10 @@ PrefabInstance:
       propertyPath: isPlaceholder
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 5120624833168146316, guid: cbca9ae8ccea2254ea20f55cc71dd43e, type: 3}
+      propertyPath: m_Sprite
+      value: 
+      objectReference: {fileID: 21300000, guid: 31373a875fbc7ac4da80ee6b97ae49e8, type: 3}
     - target: {fileID: 5564924952883283142, guid: cbca9ae8ccea2254ea20f55cc71dd43e, type: 3}
       propertyPath: m_Pivot.x
       value: 0.5
@@ -2177,6 +2181,10 @@ PrefabInstance:
       propertyPath: target.targetSlide
       value: 
       objectReference: {fileID: 729961265}
+    - target: {fileID: 7236714446208798788, guid: cbca9ae8ccea2254ea20f55cc71dd43e, type: 3}
+      propertyPath: m_Sprite
+      value: 
+      objectReference: {fileID: 21300000, guid: 31373a875fbc7ac4da80ee6b97ae49e8, type: 3}
     - target: {fileID: 7236714446208798788, guid: cbca9ae8ccea2254ea20f55cc71dd43e, type: 3}
       propertyPath: m_Enabled
       value: 1
